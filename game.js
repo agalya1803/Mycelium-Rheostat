@@ -356,6 +356,18 @@
       this.rhythm.phaseTimer = 0;
       this.rhythm.syncTime = 0;
       this.state = GAME_STATE.PLAYING;
+
+      // Add an extra bio-charge carrier on Level 2+ for higher throughput
+      if (this.conveyor.carriers.length < 7) {
+        this.conveyor.carriers.push({
+          t: 0.12,
+          color: "#f5b961",
+          size: 9,
+          phase: Math.random() * Math.PI * 2,
+          cooldown: 0,
+        });
+      }
+
       if (this.ui.levelCompleteOverlay) this.ui.levelCompleteOverlay.classList.add("hidden");
       this.updateHUD();
     }
@@ -730,8 +742,8 @@
       if (this.state === GAME_STATE.PLAYING) {
         const r = this.rhythm;
         const phase = this.rhythmPhases[r.phaseIndex];
-        r.phaseDuration = this.level === 1 ? 8.0 : Math.max(3.6, 6.0 - (this.level - 2) * 0.25);
-        r.beatInterval = this.level === 1 ? 0.9 : Math.max(0.45, 0.75 - (this.level - 2) * 0.03);
+        r.phaseDuration = this.level === 1 ? 8.0 : Math.max(3.2, 4.5 - (this.level - 2) * 0.25);
+        r.beatInterval = this.level === 1 ? 0.9 : Math.max(0.42, 0.6 - (this.level - 2) * 0.03);
         r.phaseTimer += dt;
         r.beatTimer += dt;
         r.beatPulse = Math.max(0, r.beatPulse - dt * 3.2);
@@ -806,7 +818,14 @@
 
       // Animate main conveyor belt and carriers (speed directly modulated by resistance)
       const normRes = (this.resistance - 10) / 90; // 0 (fast) -> 1 (slow)
-      const targetSpeed = this.state === GAME_STATE.PLAYING ? 140 - normRes * 115 : 46;
+      const baseSpeed = this.state === GAME_STATE.PLAYING ? 140 - normRes * 115 : 46;
+      // Level 2+ introduces rhythmic conveyor surge modulation
+      const surge =
+        this.state === GAME_STATE.PLAYING && this.level >= 2
+          ? Math.sin(this.time * (1.2 + Math.min(1.4, (this.level - 2) * 0.2))) *
+            (18 + Math.min(20, (this.level - 2) * 5))
+          : 0;
+      const targetSpeed = Math.max(18, baseSpeed + surge);
       this.conveyor.speed += (targetSpeed - (this.conveyor.speed ?? targetSpeed)) * Math.min(1, dt * 8);
       const speedPx = this.conveyor.speed;
       const span = Math.max(1, this.conveyor.right - this.conveyor.left);
@@ -1222,7 +1241,14 @@
     drawMist(ctx) {
       // Animate main conveyor belt and carriers (speed directly modulated by resistance)
       const normRes = (this.resistance - 10) / 90; // 0 (fast) -> 1 (slow)
-      const targetSpeed = this.state === GAME_STATE.PLAYING ? 140 - normRes * 115 : 46;
+      const baseSpeed = this.state === GAME_STATE.PLAYING ? 140 - normRes * 115 : 46;
+      // Level 2+ introduces rhythmic conveyor surge modulation
+      const surge =
+        this.state === GAME_STATE.PLAYING && this.level >= 2
+          ? Math.sin(this.time * (1.2 + Math.min(1.4, (this.level - 2) * 0.2))) *
+            (18 + Math.min(20, (this.level - 2) * 5))
+          : 0;
+      const targetSpeed = Math.max(18, baseSpeed + surge);
       this.conveyor.speed += (targetSpeed - (this.conveyor.speed ?? targetSpeed)) * Math.min(1, dt * 8);
       const speedPx = this.conveyor.speed;
       const span = Math.max(1, this.conveyor.right - this.conveyor.left);
@@ -1774,6 +1800,21 @@
           ox + 12,
           oy + 49
         );
+      } else if (this.level >= 2 && this.state === GAME_STATE.PLAYING) {
+        const badge = `LEVEL ${this.level} · SURGE ACTIVE · FAST BARRIER CYCLE`;
+        const badgeY = this.conveyor.y + this.conveyor.height / 2 + 40;
+        ctx.font = "700 9.5px ui-monospace, Menlo, monospace";
+        const tw = ctx.measureText(badge).width + 18;
+        ctx.fillStyle = "rgba(22, 16, 18, 0.85)";
+        ctx.strokeStyle = "rgba(245, 185, 97, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(cx - tw / 2, badgeY - 11, tw, 20, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#f5b961";
+        ctx.fillText(badge, cx, badgeY + 2.5);
       }
       ctx.restore();
     }
