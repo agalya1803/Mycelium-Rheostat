@@ -91,6 +91,10 @@
       this.barriers = [];
       this.deadEnds = [];
 
+      // Collision effects & feedback
+      this.collisionSparks = [];
+      this.collisionTexts = [];
+      this.screenShake = 0;
       // Rhythm-based gameplay system (also drives automatic barrier color cycling)
       this.rhythmPhases = [
         { label: "CYAN PHASE", short: "CYAN", targetOhm: 30, color: "#48d6ce", rgb: "72, 214, 206" },
@@ -473,6 +477,7 @@
           color: carrierColors[i % carrierColors.length],
           size: 8 + (i % 2) * 2,
           phase: Math.random() * Math.PI * 2,
+          cooldown: 0,
         });
       }
 
@@ -747,6 +752,40 @@
       for (const carrier of this.conveyor.carriers) {
         carrier.t += (speedPx / span) * dt;
         if (carrier.t > 1) carrier.t -= 1;
+        carrier.cooldown = Math.max(0, (carrier.cooldown ?? 0) - dt);
+
+        // Collision detection against conveyor barriers during play
+        if (this.state === GAME_STATE.PLAYING && carrier.cooldown <= 0) {
+          const cx = this.conveyor.left + 18 + carrier.t * Math.max(1, span - 36);
+          for (const barrier of this.barriers) {
+            if (Math.abs(cx - barrier.x) < carrier.size + 4) {
+              carrier.cooldown = 0.55;
+              if (!barrier.open) {
+                this.handleBarrierCollision(barrier, cx, this.conveyor.y);
+              } else {
+                this.score += 15;
+                this.spawnCollisionText("+15", "#5eeab5", barrier.x, this.conveyor.y - 34);
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      // Decay screen shake & update collision sparks / texts
+      this.screenShake = Math.max(0, this.screenShake - dt * 22);
+      for (let i = this.collisionSparks.length - 1; i >= 0; i--) {
+        const s = this.collisionSparks[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+        if (s.life <= 0) this.collisionSparks.splice(i, 1);
+      }
+      for (let i = this.collisionTexts.length - 1; i >= 0; i--) {
+        const t = this.collisionTexts[i];
+        t.y -= 28 * dt;
+        t.life -= dt;
+        if (t.life <= 0) this.collisionTexts.splice(i, 1);
       }
 
       // Smoothly update & cycle color-coded barrier gates with rhythm phases
@@ -828,6 +867,13 @@
     render() {
       const ctx = this.ctx;
       ctx.clearRect(0, 0, this.width, this.height);
+
+      ctx.save();
+      if (this.screenShake > 0.2) {
+        const sx = (Math.random() - 0.5) * this.screenShake;
+        const sy = (Math.random() - 0.5) * this.screenShake;
+        ctx.translate(sx, sy);
+      }
 
       // Deep subterranean cavern backdrop
       const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
@@ -918,6 +964,9 @@
         ctx.fill();
       }
 
+      // Draw collision sparks & feedback pop-ups
+      this.drawCollisionEffects(ctx);
+
       // Foreground soil hill & glowing mushrooms
       this.drawHill(ctx, this.foreHills, "#050c0a", "rgba(94, 234, 181, 0.14)");
       this.drawMushrooms(ctx, "fore");
@@ -962,6 +1011,7 @@
       vig.addColorStop(1, "rgba(2, 5, 4, 0.62)");
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, this.width, this.height);
+      ctx.restore();
     }
 
     drawCavernGlow(ctx) {
@@ -1093,6 +1143,40 @@
       for (const carrier of this.conveyor.carriers) {
         carrier.t += (speedPx / span) * dt;
         if (carrier.t > 1) carrier.t -= 1;
+        carrier.cooldown = Math.max(0, (carrier.cooldown ?? 0) - dt);
+
+        // Collision detection against conveyor barriers during play
+        if (this.state === GAME_STATE.PLAYING && carrier.cooldown <= 0) {
+          const cx = this.conveyor.left + 18 + carrier.t * Math.max(1, span - 36);
+          for (const barrier of this.barriers) {
+            if (Math.abs(cx - barrier.x) < carrier.size + 4) {
+              carrier.cooldown = 0.55;
+              if (!barrier.open) {
+                this.handleBarrierCollision(barrier, cx, this.conveyor.y);
+              } else {
+                this.score += 15;
+                this.spawnCollisionText("+15", "#5eeab5", barrier.x, this.conveyor.y - 34);
+              }
+              break;
+            }
+          }
+        }
+      }
+
+      // Decay screen shake & update collision sparks / texts
+      this.screenShake = Math.max(0, this.screenShake - dt * 22);
+      for (let i = this.collisionSparks.length - 1; i >= 0; i--) {
+        const s = this.collisionSparks[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= dt;
+        if (s.life <= 0) this.collisionSparks.splice(i, 1);
+      }
+      for (let i = this.collisionTexts.length - 1; i >= 0; i--) {
+        const t = this.collisionTexts[i];
+        t.y -= 28 * dt;
+        t.life -= dt;
+        if (t.life <= 0) this.collisionTexts.splice(i, 1);
       }
 
       // Smoothly update & cycle color-coded barrier gates with rhythm phases
@@ -1505,6 +1589,53 @@
         ctx.fillText(r.feedbackText, cx, y - 26 - (1 - r.feedbackAlpha) * 14);
         ctx.globalAlpha = 1;
       }
+      ctx.restore();
+    }
+
+    handleBarrierCollision(barrier, x, y) {
+      this.stability = Math.max(0, this.stability - 6);
+      this.score = Math.max(0, this.score - 25);
+      this.rhythm.streak = 0;
+      this.screenShake = 6;
+      this.spawnCollisionText("-25 COLLISION!", "#f06e6e", x, y - 34);
+
+      for (let i = 0; i < 10; i++) {
+        const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.4;
+        const speed = 45 + Math.random() * 85;
+        this.collisionSparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          color: barrier.color,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          radius: 2 + Math.random() * 2,
+        });
+      }
+    }
+
+    spawnCollisionText(text, color, x, y) {
+      this.collisionTexts.push({ text, color, x, y, life: 0.9, maxLife: 0.9 });
+    }
+
+    drawCollisionEffects(ctx) {
+      ctx.save();
+      for (const s of this.collisionSparks) {
+        ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.textAlign = "center";
+      ctx.font = "700 11px ui-monospace, Menlo, monospace";
+      for (const t of this.collisionTexts) {
+        ctx.globalAlpha = Math.max(0, t.life / t.maxLife);
+        ctx.fillStyle = t.color;
+        ctx.fillText(t.text, t.x, t.y);
+      }
+      ctx.globalAlpha = 1;
       ctx.restore();
     }
 
