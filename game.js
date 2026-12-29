@@ -91,11 +91,11 @@
       this.barriers = [];
       this.deadEnds = [];
 
-      // Rhythm-based gameplay system
+      // Rhythm-based gameplay system (also drives automatic barrier color cycling)
       this.rhythmPhases = [
-        { label: "CYAN PHASE", targetOhm: 30, color: "#48d6ce", rgb: "72, 214, 206" },
-        { label: "AMBER PHASE", targetOhm: 55, color: "#f5b961", rgb: "245, 185, 97" },
-        { label: "CORAL PHASE", targetOhm: 80, color: "#f06e6e", rgb: "240, 110, 110" },
+        { label: "CYAN PHASE", short: "CYAN", targetOhm: 30, color: "#48d6ce", rgb: "72, 214, 206" },
+        { label: "AMBER PHASE", short: "AMBER", targetOhm: 55, color: "#f5b961", rgb: "245, 185, 97" },
+        { label: "RED PHASE", short: "RED", targetOhm: 80, color: "#f06e6e", rgb: "240, 110, 110" },
       ];
       this.rhythm = {
         phaseIndex: 0,
@@ -749,8 +749,15 @@
         if (carrier.t > 1) carrier.t -= 1;
       }
 
-      // Smoothly update color-coded barrier gates based on rheostat resistance
+      // Smoothly update & cycle color-coded barrier gates with rhythm phases
       for (const barrier of this.barriers) {
+        const phase = this.rhythmPhases[(this.rhythm.phaseIndex + barrier.id) % this.rhythmPhases.length];
+        barrier.color = phase.color;
+        barrier.rgb = phase.rgb;
+        barrier.targetOhm = phase.targetOhm;
+        barrier.phaseName = phase.short;
+        barrier.label = `${phase.short} · ${phase.targetOhm} Ω`;
+
         const diff = Math.abs(this.resistance - barrier.targetOhm);
         barrier.open = diff <= 12;
         const target = barrier.open ? 1 : 0;
@@ -1088,8 +1095,15 @@
         if (carrier.t > 1) carrier.t -= 1;
       }
 
-      // Smoothly update color-coded barrier gates based on rheostat resistance
+      // Smoothly update & cycle color-coded barrier gates with rhythm phases
       for (const barrier of this.barriers) {
+        const phase = this.rhythmPhases[(this.rhythm.phaseIndex + barrier.id) % this.rhythmPhases.length];
+        barrier.color = phase.color;
+        barrier.rgb = phase.rgb;
+        barrier.targetOhm = phase.targetOhm;
+        barrier.phaseName = phase.short;
+        barrier.label = `${phase.short} · ${phase.targetOhm} Ω`;
+
         const diff = Math.abs(this.resistance - barrier.targetOhm);
         barrier.open = diff <= 12;
         const target = barrier.open ? 1 : 0;
@@ -1417,11 +1431,21 @@
           ctx.fill();
         }
 
-        // Resistance threshold badge
-        ctx.font = "600 10px ui-monospace, Menlo, monospace";
+        // Phase badge above barrier
+        const statusText = b.open ? `${b.label} · OPEN` : b.label;
+        ctx.font = "700 9.5px ui-monospace, Menlo, monospace";
+        const tw = ctx.measureText(statusText).width + 12;
+        ctx.fillStyle = "rgba(8, 16, 14, 0.88)";
+        ctx.strokeStyle = b.open ? "rgba(94, 234, 181, 0.65)" : `rgba(${b.rgb}, 0.55)`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(b.x - tw / 2, b.y - halfH - 25, tw, 16, 5);
+        ctx.fill();
+        ctx.stroke();
+
         ctx.textAlign = "center";
         ctx.fillStyle = b.open ? "#5eeab5" : b.color;
-        ctx.fillText(b.label, b.x, b.y - halfH - 10);
+        ctx.fillText(statusText, b.x, b.y - halfH - 13.5);
         ctx.restore();
       }
     }
