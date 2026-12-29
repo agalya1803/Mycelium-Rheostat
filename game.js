@@ -91,6 +91,26 @@
       this.barriers = [];
       this.deadEnds = [];
 
+      // Rhythm-based gameplay system
+      this.rhythmPhases = [
+        { label: "CYAN PHASE", targetOhm: 30, color: "#48d6ce", rgb: "72, 214, 206" },
+        { label: "AMBER PHASE", targetOhm: 55, color: "#f5b961", rgb: "245, 185, 97" },
+        { label: "CORAL PHASE", targetOhm: 80, color: "#f06e6e", rgb: "240, 110, 110" },
+      ];
+      this.rhythm = {
+        phaseIndex: 0,
+        phaseTimer: 0,
+        phaseDuration: 6.0,
+        beatTimer: 0,
+        beatInterval: 0.75,
+        beatPulse: 0,
+        syncTime: 0,
+        streak: 0,
+        feedbackText: "",
+        feedbackColor: "#5eeab5",
+        feedbackAlpha: 0,
+      };
+
       this.bindEvents();
       this.resize();
       this.buildGrove();
@@ -284,6 +304,12 @@
       this.level = 1;
       this.score = 0;
       this.stability = 100;
+      this.rhythm.phaseIndex = 0;
+      this.rhythm.phaseTimer = 0;
+      this.rhythm.beatTimer = 0;
+      this.rhythm.syncTime = 0;
+      this.rhythm.streak = 0;
+      this.rhythm.feedbackAlpha = 0;
       this.setResistance(50);
       this.ui.mainMenu.classList.add("hidden");
       this.ui.pauseOverlay.classList.add("hidden");
@@ -647,6 +673,55 @@
         }
       }
 
+      // Rhythm phase & beat clock (speeds up gently with level)
+      if (this.state === GAME_STATE.PLAYING) {
+        const r = this.rhythm;
+        const phase = this.rhythmPhases[r.phaseIndex];
+        r.phaseDuration = Math.max(3.6, 6.0 - (this.level - 1) * 0.25);
+        r.beatInterval = Math.max(0.45, 0.75 - (this.level - 1) * 0.03);
+        r.phaseTimer += dt;
+        r.beatTimer += dt;
+        r.beatPulse = Math.max(0, r.beatPulse - dt * 3.2);
+        r.feedbackAlpha = Math.max(0, r.feedbackAlpha - dt * 0.9);
+
+        if (r.beatTimer >= r.beatInterval) {
+          r.beatTimer -= r.beatInterval;
+          r.beatPulse = 1;
+        }
+
+        const inPhase = Math.abs(this.resistance - phase.targetOhm) <= 12;
+        if (inPhase) {
+          r.syncTime += dt;
+        }
+
+        if (r.phaseTimer >= r.phaseDuration) {
+          const accuracy = r.syncTime / r.phaseDuration;
+          if (accuracy >= 0.55) {
+            r.streak += 1;
+            const mult = Math.min(4, 1 + Math.floor(r.streak / 2));
+            const bonus = 120 * mult;
+            this.score += bonus;
+            this.stability = Math.min(100, this.stability + 8);
+            r.feedbackText = `PERFECT! +${bonus} (${mult}x)`;
+            r.feedbackColor = "#5eeab5";
+          } else if (accuracy >= 0.28) {
+            const bonus = 50;
+            this.score += bonus;
+            r.feedbackText = `GOOD +${bonus}`;
+            r.feedbackColor = "#f5b961";
+          } else {
+            r.streak = 0;
+            this.stability = Math.max(0, this.stability - 8);
+            r.feedbackText = "MISS — TUNE FASTER";
+            r.feedbackColor = "#f06e6e";
+          }
+          r.feedbackAlpha = 1;
+          r.phaseTimer = 0;
+          r.syncTime = 0;
+          r.phaseIndex = (r.phaseIndex + 1) % this.rhythmPhases.length;
+        }
+      }
+
       // Flow speed scales with current (inversely with resistance)
       const flowFactor = this.state === GAME_STATE.PLAYING ? this.current / 24 : 0.75;
 
@@ -775,6 +850,10 @@
       this.drawConveyor(ctx);
       this.drawRheostatArrays(ctx);
       this.drawBarriers(ctx);
+
+      if (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.PAUSED) {
+        this.drawRhythmBar(ctx);
+      }
 
       // Draw hyphae edges
       ctx.lineCap = "round";
@@ -1345,6 +1424,64 @@
         ctx.fillText(b.label, b.x, b.y - halfH - 10);
         ctx.restore();
       }
+    }
+
+    drawRhythmBar(ctx) {
+      const r = this.rhythm;
+      const phase = this.rhythmPhases[r.phaseIndex];
+      const progress = Math.min(1, r.phaseTimer / r.phaseDuration);
+      const inSync = Math.abs(this.resistance - phase.targetOhm) <= 12;
+
+      const barW = Math.min(340, this.width * 0.42);
+      const barH = 10;
+      const cx = this.width * 0.5;
+      const y = Math.max(88, this.conveyor.y - 148);
+      const left = cx - barW / 2;
+
+      ctx.save();
+      // Phase label + target resistance
+      ctx.font = "700 10.5px ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = inSync ? "#5eeab5" : phase.color;
+      const streakLabel = r.streak > 0 ? ` · ${r.streak} STREAK` : "";
+      ctx.fillText(
+        `RHYTHM: ${phase.label} · TARGET ${phase.targetOhm} Ω${streakLabel}`,
+        cx,
+        y - 9
+      );
+
+      // Bar background
+      ctx.fillStyle = "rgba(8, 18, 16, 0.85)";
+      ctx.strokeStyle = `rgba(${phase.rgb}, ${0.35 + r.beatPulse * 0.5})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(left, y, barW, barH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Progress fill
+      const fillW = Math.max(4, barW * (1 - progress));
+      ctx.fillStyle = inSync ? "#5eeab5" : phase.color;
+      ctx.beginPath();
+      ctx.roundRect(left + 1, y + 1, Math.max(2, fillW - 2), barH - 2, 5);
+      ctx.fill();
+
+      // Beat pulse pip at right end
+      const pipR = 4 + r.beatPulse * 3.5;
+      ctx.beginPath();
+      ctx.arc(left + barW, y + barH / 2, pipR, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${phase.rgb}, ${0.45 + r.beatPulse * 0.5})`;
+      ctx.fill();
+
+      // Floating timing feedback pop-up
+      if (r.feedbackAlpha > 0.02 && r.feedbackText) {
+        ctx.globalAlpha = r.feedbackAlpha;
+        ctx.font = "700 13px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = r.feedbackColor;
+        ctx.fillText(r.feedbackText, cx, y - 26 - (1 - r.feedbackAlpha) * 14);
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
     }
 
     drawMushrooms(ctx, layer) {
