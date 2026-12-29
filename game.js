@@ -9,6 +9,7 @@
     MENU: "menu",
     PLAYING: "playing",
     PAUSED: "paused",
+    LEVEL_COMPLETE: "level_complete",
   };
 
   class MyceliumRheostat {
@@ -20,6 +21,11 @@
       this.ui = {
         mainMenu: document.getElementById("main-menu"),
         pauseOverlay: document.getElementById("pause-overlay"),
+        levelCompleteOverlay: document.getElementById("level-complete-overlay"),
+        lcScore: document.getElementById("lc-score"),
+        lcStability: document.getElementById("lc-stability"),
+        btnNextLevel: document.getElementById("btn-next-level"),
+        btnLcMenu: document.getElementById("btn-lc-menu"),
         hud: document.getElementById("hud"),
         rheostatBar: document.getElementById("rheostat-bar"),
         howPanel: document.getElementById("how-panel"),
@@ -90,6 +96,15 @@
       this.rheostatArrays = [];
       this.barriers = [];
       this.deadEnds = [];
+
+      // Level 1 tutorial objectives
+      this.objectives = {
+        cleanPasses: 0,
+        targetPasses: 3,
+        phasesMatched: 0,
+        targetPhases: 2,
+        level1Done: false,
+      };
 
       // Collision effects & feedback
       this.collisionSparks = [];
@@ -204,6 +219,12 @@
       this.ui.btnResume.addEventListener("click", () => this.togglePause());
       this.ui.btnMenu.addEventListener("click", () => this.returnToMenu());
       this.ui.btnQuit.addEventListener("click", () => this.returnToMenu());
+      if (this.ui.btnNextLevel) {
+        this.ui.btnNextLevel.addEventListener("click", () => this.startLevel2());
+      }
+      if (this.ui.btnLcMenu) {
+        this.ui.btnLcMenu.addEventListener("click", () => this.returnToMenu());
+      }
 
       this.ui.slider.addEventListener("input", (e) => {
         this.setResistance(Number(e.target.value));
@@ -308,6 +329,13 @@
       this.level = 1;
       this.score = 0;
       this.stability = 100;
+      this.objectives = {
+        cleanPasses: 0,
+        targetPasses: 3,
+        phasesMatched: 0,
+        targetPhases: 2,
+        level1Done: false,
+      };
       this.rhythm.phaseIndex = 0;
       this.rhythm.phaseTimer = 0;
       this.rhythm.beatTimer = 0;
@@ -317,8 +345,27 @@
       this.setResistance(50);
       this.ui.mainMenu.classList.add("hidden");
       this.ui.pauseOverlay.classList.add("hidden");
+      if (this.ui.levelCompleteOverlay) this.ui.levelCompleteOverlay.classList.add("hidden");
       this.ui.hud.classList.remove("hidden");
       this.ui.rheostatBar.classList.remove("hidden");
+    }
+
+    startLevel2() {
+      this.level = 2;
+      this.objectives.level1Done = true;
+      this.rhythm.phaseTimer = 0;
+      this.rhythm.syncTime = 0;
+      this.state = GAME_STATE.PLAYING;
+      if (this.ui.levelCompleteOverlay) this.ui.levelCompleteOverlay.classList.add("hidden");
+      this.updateHUD();
+    }
+
+    completeLevel1() {
+      this.objectives.level1Done = true;
+      this.state = GAME_STATE.LEVEL_COMPLETE;
+      if (this.ui.lcScore) this.ui.lcScore.textContent = `Score: ${Math.floor(this.score)}`;
+      if (this.ui.lcStability) this.ui.lcStability.textContent = `Stability: ${Math.round(this.stability)}%`;
+      if (this.ui.levelCompleteOverlay) this.ui.levelCompleteOverlay.classList.remove("hidden");
     }
 
     togglePause() {
@@ -337,6 +384,7 @@
       this.ui.rheostatBar.classList.add("hidden");
       this.ui.pauseOverlay.classList.add("hidden");
       this.ui.mainMenu.classList.remove("hidden");
+      if (this.ui.levelCompleteOverlay) this.ui.levelCompleteOverlay.classList.add("hidden");
     }
 
     buildGrove() {
@@ -708,11 +756,25 @@
             const bonus = 120 * mult;
             this.score += bonus;
             this.stability = Math.min(100, this.stability + 8);
+            if (this.level === 1 && !this.objectives.level1Done) {
+              this.objectives.phasesMatched = Math.min(
+                this.objectives.targetPhases,
+                this.objectives.phasesMatched + 1
+              );
+              this.checkLevel1Complete();
+            }
             r.feedbackText = `PERFECT! +${bonus} (${mult}x)`;
             r.feedbackColor = "#5eeab5";
           } else if (accuracy >= 0.28) {
             const bonus = 50;
             this.score += bonus;
+            if (this.level === 1 && !this.objectives.level1Done) {
+              this.objectives.phasesMatched = Math.min(
+                this.objectives.targetPhases,
+                this.objectives.phasesMatched + 1
+              );
+              this.checkLevel1Complete();
+            }
             r.feedbackText = `GOOD +${bonus}`;
             r.feedbackColor = "#f5b961";
           } else {
@@ -765,6 +827,13 @@
                 this.handleBarrierCollision(barrier, cx, this.conveyor.y);
               } else {
                 this.score += 15;
+                if (this.level === 1 && !this.objectives.level1Done) {
+                  this.objectives.cleanPasses = Math.min(
+                    this.objectives.targetPasses,
+                    this.objectives.cleanPasses + 1
+                  );
+                  this.checkLevel1Complete();
+                }
                 this.spawnCollisionText("+15", "#5eeab5", barrier.x, this.conveyor.y - 34);
               }
               break;
@@ -1174,6 +1243,13 @@
                 this.handleBarrierCollision(barrier, cx, this.conveyor.y);
               } else {
                 this.score += 15;
+                if (this.level === 1 && !this.objectives.level1Done) {
+                  this.objectives.cleanPasses = Math.min(
+                    this.objectives.targetPasses,
+                    this.objectives.cleanPasses + 1
+                  );
+                  this.checkLevel1Complete();
+                }
                 this.spawnCollisionText("+15", "#5eeab5", barrier.x, this.conveyor.y - 34);
               }
               break;
@@ -1665,8 +1741,52 @@
 
         ctx.fillStyle = inSync ? "#5eeab5" : phase.color;
         ctx.fillText(tip, cx, tipY + 2.5);
+
+        // Compact objectives checklist card on the left during Level 1
+        const obj = this.objectives;
+        const ox = 16;
+        const oy = 84;
+        ctx.fillStyle = "rgba(8, 18, 16, 0.84)";
+        ctx.strokeStyle = "rgba(94, 234, 181, 0.3)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(ox, oy, 224, 58, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = "left";
+        ctx.font = "700 9.5px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = "#f5b961";
+        ctx.fillText("LEVEL 1 OBJECTIVES", ox + 12, oy + 17);
+
+        ctx.font = "600 9.5px ui-monospace, Menlo, monospace";
+        const passDone = obj.cleanPasses >= obj.targetPasses;
+        ctx.fillStyle = passDone ? "#5eeab5" : "#d8ebe3";
+        ctx.fillText(
+          `${passDone ? "✓" : "○"} Clean barrier passes: ${obj.cleanPasses}/${obj.targetPasses}`,
+          ox + 12,
+          oy + 34
+        );
+        const phaseDone = obj.phasesMatched >= obj.targetPhases;
+        ctx.fillStyle = phaseDone ? "#5eeab5" : "#d8ebe3";
+        ctx.fillText(
+          `${phaseDone ? "✓" : "○"} Rhythm phases synced: ${obj.phasesMatched}/${obj.targetPhases}`,
+          ox + 12,
+          oy + 49
+        );
       }
       ctx.restore();
+    }
+
+    checkLevel1Complete() {
+      if (
+        this.level === 1 &&
+        !this.objectives.level1Done &&
+        this.objectives.cleanPasses >= this.objectives.targetPasses &&
+        this.objectives.phasesMatched >= this.objectives.targetPhases
+      ) {
+        this.completeLevel1();
+      }
     }
 
     handleBarrierCollision(barrier, x, y) {
