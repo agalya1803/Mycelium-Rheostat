@@ -64,8 +64,9 @@
       this.current = this.voltage / this.resistance; // mA
       this.stability = 100;
 
-      // Pointer tracking for subtle interactive glow & rheostat coil dragging
+      // Pointer tracking for subtle interactive glow & rheostat coil selection/dragging
       this.pointer = { x: -999, y: -999, active: false, draggingArray: null, hoveredArray: null };
+      this.selectedArrayId = null;
 
       // Held keyboard keys for smooth continuous rheostat control
       this.keys = new Set();
@@ -132,11 +133,34 @@
         const py = e.clientY - rect.top;
         const hit = this.hitTestRheostatArray(px, py);
         if (hit) {
+          this.selectedArrayId = hit.id;
           this.pointer.draggingArray = hit;
           this.updateCoilFromPointer(hit, px);
           this.canvas.setPointerCapture(e.pointerId);
+        } else {
+          this.selectedArrayId = null;
         }
       });
+
+      this.canvas.addEventListener(
+        "wheel",
+        (e) => {
+          if (this.state !== GAME_STATE.PLAYING) return;
+          const rect = this.canvas.getBoundingClientRect();
+          const px = e.clientX - rect.left;
+          const py = e.clientY - rect.top;
+          const hit =
+            this.hitTestRheostatArray(px, py) ||
+            this.rheostatArrays.find((a) => a.id === this.selectedArrayId);
+          if (!hit) return;
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 3 : -3;
+          hit.resistance = Math.max(10, Math.min(100, (hit.resistance ?? this.resistance) + delta));
+          this.selectedArrayId = hit.id;
+          this.recalcNetworkResistance();
+        },
+        { passive: false }
+      );
 
       this.canvas.addEventListener("pointerup", () => {
         this.pointer.draggingArray = null;
@@ -609,8 +633,17 @@
         const dir = (inc ? 1 : 0) - (dec ? 1 : 0);
         if (dir !== 0) {
           const rate = this.keys.has("shift") ? 18 : 52; // Ohms per second
-          const next = Math.max(10, Math.min(100, this.resistance + dir * rate * dt));
-          this.setResistanceSmooth(next);
+          const selected = this.rheostatArrays.find((a) => a.id === this.selectedArrayId);
+          if (selected) {
+            selected.resistance = Math.max(
+              10,
+              Math.min(100, (selected.resistance ?? this.resistance) + dir * rate * dt)
+            );
+            this.recalcNetworkResistance();
+          } else {
+            const next = Math.max(10, Math.min(100, this.resistance + dir * rate * dt));
+            this.setResistanceSmooth(next);
+          }
         }
       }
 
@@ -1121,18 +1154,38 @@
     drawRheostatArrays(ctx) {
       for (const arr of this.rheostatArrays) {
         const ratio = ((arr.resistance ?? this.resistance) - 10) / 90;
-        const isActive =
-          this.pointer.draggingArray === arr || this.pointer.hoveredArray === arr;
+        const isDragging = this.pointer.draggingArray === arr;
+        const isHovered = this.pointer.hoveredArray === arr;
+        const isSelected = this.selectedArrayId === arr.id;
+        const isActive = isDragging || isHovered || isSelected;
         const x = arr.x - arr.width / 2;
         const y = arr.y;
         const connY = this.conveyor.y - this.conveyor.height / 2;
 
         ctx.save();
+        // Selection halo behind active/selected array
+        if (isSelected || isDragging) {
+          const halo = ctx.createRadialGradient(
+            arr.x,
+            y + arr.height / 2,
+            6,
+            arr.x,
+            y + arr.height / 2,
+            arr.width * 0.85
+          );
+          halo.addColorStop(0, "rgba(245, 185, 97, 0.24)");
+          halo.addColorStop(1, "rgba(245, 185, 97, 0)");
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(arr.x, y + arr.height / 2, arr.width * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         // Tether filaments down to the conveyor
         ctx.strokeStyle = isActive
-          ? "rgba(245, 185, 97, 0.65)"
+          ? "rgba(245, 185, 97, 0.72)"
           : "rgba(94, 234, 181, 0.35)";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = isSelected ? 2.5 : 2;
         ctx.beginPath();
         ctx.moveTo(arr.x - 14, y + arr.height);
         ctx.lineTo(arr.x - 14, connY);
@@ -1141,11 +1194,13 @@
         ctx.stroke();
 
         // Array casing
-        ctx.fillStyle = "rgba(10, 22, 19, 0.92)";
-        ctx.strokeStyle = isActive
-          ? "rgba(245, 185, 97, 0.85)"
+        ctx.fillStyle = isSelected ? "rgba(18, 28, 24, 0.96)" : "rgba(10, 22, 19, 0.92)";
+        ctx.strokeStyle = isSelected
+          ? "rgba(245, 185, 97, 0.95)"
+          : isHovered
+          ? "rgba(94, 234, 181, 0.88)"
           : "rgba(94, 234, 181, 0.42)";
-        ctx.lineWidth = isActive ? 2.2 : 1.6;
+        ctx.lineWidth = isSelected ? 2.4 : isHovered ? 2 : 1.6;
         ctx.beginPath();
         ctx.roundRect(x, y, arr.width, arr.height, 8);
         ctx.fill();
@@ -1163,7 +1218,7 @@
           ctx.lineTo(sx, sy);
         }
         ctx.lineTo(x + arr.width - padX, midY);
-        ctx.strokeStyle = "rgba(94, 234, 181, 0.72)";
+        ctx.strokeStyle = isSelected ? "rgba(245, 185, 97, 0.8)" : "rgba(94, 234, 181, 0.72)";
         ctx.lineWidth = 2;
         ctx.stroke();
 
@@ -1173,19 +1228,25 @@
         ctx.moveTo(wiperX, y + 10);
         ctx.lineTo(wiperX, midY + 12);
         ctx.strokeStyle = "#f5b961";
-        ctx.lineWidth = 2;
+        ctx.lineWidth = isDragging ? 2.6 : 2;
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(wiperX, y + 12, isActive ? 4.5 : 3.5, 0, Math.PI * 2);
+        ctx.arc(wiperX, y + 12, isDragging ? 5.2 : isActive ? 4.4 : 3.5, 0, Math.PI * 2);
         ctx.fillStyle = "#f5b961";
         ctx.fill();
 
         // Label + live resistance value
         ctx.font = "600 9.5px ui-monospace, Menlo, monospace";
-        ctx.fillStyle = isActive ? "#f5b961" : "rgba(182, 232, 214, 0.9)";
+        ctx.fillStyle = isSelected ? "#f5b961" : isHovered ? "#6ef2c0" : "rgba(182, 232, 214, 0.9)";
         ctx.textAlign = "center";
         ctx.fillText(`${arr.label} · ${Math.round(arr.resistance ?? this.resistance)} Ω`, arr.x, y - 7);
+
+        if (isSelected) {
+          ctx.font = "700 7.5px ui-monospace, Menlo, monospace";
+          ctx.fillStyle = "rgba(245, 185, 97, 0.88)";
+          ctx.fillText("SELECTED", arr.x, y - 18);
+        }
         ctx.restore();
       }
     }
