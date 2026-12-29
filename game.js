@@ -10,6 +10,7 @@
     PLAYING: "playing",
     PAUSED: "paused",
     LEVEL_COMPLETE: "level_complete",
+    GAME_OVER: "game_over",
   };
 
   class MyceliumRheostat {
@@ -22,10 +23,18 @@
         mainMenu: document.getElementById("main-menu"),
         pauseOverlay: document.getElementById("pause-overlay"),
         levelCompleteOverlay: document.getElementById("level-complete-overlay"),
+        lcTitle: document.getElementById("lc-title"),
+        lcMessage: document.getElementById("lc-message"),
         lcScore: document.getElementById("lc-score"),
         lcStability: document.getElementById("lc-stability"),
         btnNextLevel: document.getElementById("btn-next-level"),
+        btnLcReplay: document.getElementById("btn-lc-replay"),
         btnLcMenu: document.getElementById("btn-lc-menu"),
+        gameOverOverlay: document.getElementById("game-over-overlay"),
+        goLevel: document.getElementById("go-level"),
+        goScore: document.getElementById("go-score"),
+        btnRetry: document.getElementById("btn-retry"),
+        btnGoMenu: document.getElementById("btn-go-menu"),
         hud: document.getElementById("hud"),
         rheostatBar: document.getElementById("rheostat-bar"),
         howPanel: document.getElementById("how-panel"),
@@ -224,8 +233,17 @@
       if (this.ui.btnNextLevel) {
         this.ui.btnNextLevel.addEventListener("click", () => this.startLevel2());
       }
+      if (this.ui.btnLcReplay) {
+        this.ui.btnLcReplay.addEventListener("click", () => this.startGame());
+      }
       if (this.ui.btnLcMenu) {
         this.ui.btnLcMenu.addEventListener("click", () => this.returnToMenu());
+      }
+      if (this.ui.btnRetry) {
+        this.ui.btnRetry.addEventListener("click", () => this.startGame());
+      }
+      if (this.ui.btnGoMenu) {
+        this.ui.btnGoMenu.addEventListener("click", () => this.returnToMenu());
       }
 
       this.ui.slider.addEventListener("input", (e) => {
@@ -348,6 +366,7 @@
       this.ui.mainMenu.classList.add("hidden");
       this.ui.pauseOverlay.classList.add("hidden");
       if (this.ui.levelCompleteOverlay) this.ui.levelCompleteOverlay.classList.add("hidden");
+      if (this.ui.gameOverOverlay) this.ui.gameOverOverlay.classList.add("hidden");
       this.ui.hud.classList.remove("hidden");
       this.ui.rheostatBar.classList.remove("hidden");
     }
@@ -392,6 +411,13 @@
       }
     }
 
+    triggerGameOver() {
+      this.state = GAME_STATE.GAME_OVER;
+      if (this.ui.goLevel) this.ui.goLevel.textContent = `Level: ${this.level}`;
+      if (this.ui.goScore) this.ui.goScore.textContent = `Score: ${Math.floor(this.score)}`;
+      if (this.ui.gameOverOverlay) this.ui.gameOverOverlay.classList.remove("hidden");
+    }
+
     returnToMenu() {
       this.state = GAME_STATE.MENU;
       this.ui.hud.classList.add("hidden");
@@ -399,6 +425,7 @@
       this.ui.pauseOverlay.classList.add("hidden");
       this.ui.mainMenu.classList.remove("hidden");
       if (this.ui.levelCompleteOverlay) this.ui.levelCompleteOverlay.classList.add("hidden");
+      if (this.ui.gameOverOverlay) this.ui.gameOverOverlay.classList.add("hidden");
     }
 
     buildGrove() {
@@ -724,7 +751,7 @@
     }
 
     update(dt) {
-      if (this.state === GAME_STATE.PAUSED) return;
+      if (this.state === GAME_STATE.PAUSED || this.state === GAME_STATE.GAME_OVER || this.state === GAME_STATE.LEVEL_COMPLETE) return;
 
       this.time += dt;
 
@@ -966,6 +993,12 @@
         const inSweetSpot = this.current >= 16 && this.current <= 36;
         const targetDelta = inSweetSpot ? 4 * dt : -6 * dt;
         this.stability = Math.max(0, Math.min(100, this.stability + targetDelta));
+
+        if (this.stability <= 0) {
+          this.updateHUD();
+          this.triggerGameOver();
+          return;
+        }
 
         // Accrue score while stable; bonus for open barriers
         const openCount = this.barriers.filter((b) => b.open).length;
