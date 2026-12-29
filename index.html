@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mycelium Rheostat</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-shell">
+    <canvas id="game-canvas" aria-label="Mycelium Rheostat Game Canvas"></canvas>
+
+    <!-- In-game HUD (shown while playing or paused) -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-group">
+        <div class="hud-brand">
+          <span class="status-dot" id="status-dot"></span>
+          <span class="brand-name">Mycelium Rheostat</span>
+        </div>
+        <div class="hud-metrics">
+          <div class="metric">
+            <span class="metric-label">Resistance</span>
+            <span class="metric-value" id="metric-resistance">50 Ω</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Current</span>
+            <span class="metric-value" id="metric-current">0.50 A</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Nodes</span>
+            <span class="metric-value" id="metric-nodes">0 / 0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <button type="button" class="hud-btn" id="btn-pause" title="Pause / Resume (P)">Pause</button>
+        <button type="button" class="hud-btn" id="btn-reset" title="Reset Network (R)">Reset</button>
+        <button type="button" class="hud-btn" id="btn-menu" title="Return to Title">Menu</button>
+      </div>
+    </header>
+
+    <!-- Subtle hint bar while playing -->
+    <div id="hint-bar" class="hint-bar hidden">
+      <span>Drag dial or use <kbd>←</kbd> <kbd>→</kbd> / scroll to tune resistance</span>
+      <span class="sep">•</span>
+      <span><kbd>P</kbd> Pause</span>
+      <span class="sep">•</span>
+      <span><kbd>R</kbd> Reset</span>
+    </div>
+
+    <!-- Main Game Title Screen Overlay -->
+    <main id="menu-overlay" class="overlay">
+      <div class="menu-card">
+        <p class="eyebrow">Subterranean Signal Puzzle</p>
+        <h1 class="title">Mycelium<br /><span>Rheostat</span></h1>
+        <p class="subtitle">
+          Tune the living resistance of the forest floor. Balance bio-electric flow across
+          dormant hyphae to awaken the subterranean network.
+        </p>
+
+        <div class="menu-actions">
+          <button type="button" id="btn-start" class="btn-primary">Begin Session</button>
+        </div>
+
+        <div class="menu-meta">
+          <span class="pill">HTML5 Canvas</span>
+          <span class="pill">Live Network Sim</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="menu-card compact">
+        <p class="eyebrow">Session Suspended</p>
+        <h2 id="pause-title" class="pause-title">Paused</h2>
+        <div class="menu-actions stacked">
+          <button type="button" id="btn-resume" class="btn-primary">Resume</button>
+          <button type="button" id="btn-pause-menu" class="btn-secondary">Main Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
