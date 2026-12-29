@@ -770,8 +770,26 @@
             }
           }
         }
+        // Dormant spore dead-end contact check when network is overloaded
+        if (this.state === GAME_STATE.PLAYING && this.current > 36 && carrier.cooldown <= 0) {
+          const cx = this.conveyor.left + 18 + carrier.t * Math.max(1, span - 36);
+          for (const de of this.deadEnds) {
+            if (Math.abs(cx - de.startX) < carrier.size + 12) {
+              carrier.cooldown = 0.7;
+              this.stability = Math.max(0, this.stability - 4);
+              this.score = Math.max(0, this.score - 15);
+              this.screenShake = Math.max(this.screenShake, 4);
+              de.alertTimer = 0.8;
+              this.spawnCollisionText("SPORE HAZARD -15", "#c89eff", de.startX, this.conveyor.y - 38);
+              break;
+            }
+          }
+        }
       }
 
+      for (const de of this.deadEnds) {
+        de.alertTimer = Math.max(0, (de.alertTimer ?? 0) - dt);
+      }
       // Decay screen shake & update collision sparks / texts
       this.screenShake = Math.max(0, this.screenShake - dt * 22);
       for (let i = this.collisionSparks.length - 1; i >= 0; i--) {
@@ -1161,8 +1179,26 @@
             }
           }
         }
+        // Dormant spore dead-end contact check when network is overloaded
+        if (this.state === GAME_STATE.PLAYING && this.current > 36 && carrier.cooldown <= 0) {
+          const cx = this.conveyor.left + 18 + carrier.t * Math.max(1, span - 36);
+          for (const de of this.deadEnds) {
+            if (Math.abs(cx - de.startX) < carrier.size + 12) {
+              carrier.cooldown = 0.7;
+              this.stability = Math.max(0, this.stability - 4);
+              this.score = Math.max(0, this.score - 15);
+              this.screenShake = Math.max(this.screenShake, 4);
+              de.alertTimer = 0.8;
+              this.spawnCollisionText("SPORE HAZARD -15", "#c89eff", de.startX, this.conveyor.y - 38);
+              break;
+            }
+          }
+        }
       }
 
+      for (const de of this.deadEnds) {
+        de.alertTimer = Math.max(0, (de.alertTimer ?? 0) - dt);
+      }
       // Decay screen shake & update collision sparks / texts
       this.screenShake = Math.max(0, this.screenShake - dt * 22);
       for (let i = this.collisionSparks.length - 1; i >= 0; i--) {
@@ -1264,6 +1300,26 @@
         ctx.moveTo(de.endX + 4, de.endY - 4);
         ctx.lineTo(de.endX - 4, de.endY + 4);
         ctx.stroke();
+
+        // Pulsing danger warning near active/overloaded dead-end junctions
+        const isDanger = this.state === GAME_STATE.PLAYING && (this.current > 36 || (de.alertTimer ?? 0) > 0);
+        if (isDanger) {
+          ctx.beginPath();
+          ctx.arc(de.endX, de.endY, de.radius + 6 + pulse * 4, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(240, 110, 110, ${0.55 * pulse})`;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.font = "700 8.5px ui-monospace, Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = `rgba(255, 190, 190, ${0.75 + 0.25 * pulse})`;
+          ctx.fillText("⚠ SPORE HAZARD", de.endX, de.endY + de.radius + 14);
+        } else {
+          ctx.font = "600 8px ui-monospace, Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.fillStyle = "rgba(186, 156, 214, 0.65)";
+          ctx.fillText("DEAD END", de.endX, de.endY + de.radius + 13);
+        }
         ctx.restore();
       }
     }
