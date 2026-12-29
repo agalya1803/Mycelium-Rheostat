@@ -588,19 +588,28 @@
 
       // 4. Dormant Spore Dead-End Objects (branching spurs off the conveyor)
       const deadEndSpecs = [
-        { frac: 0.14, dir: 1, len: 74 },
-        { frac: 0.5, dir: 1, len: 86 },
-        { frac: 0.82, dir: 1, len: 68 },
+        { frac: 0.14, dir: 1, len: 74, pattern: "pendulum" },
+        { frac: 0.5, dir: 1, len: 86, pattern: "bob" },
+        { frac: 0.82, dir: 1, len: 68, pattern: "orbit" },
       ];
-      this.deadEnds = deadEndSpecs.map((spec, idx) => ({
-        id: idx,
-        startX: left + span * spec.frac,
-        startY: cy + 20,
-        endX: left + span * spec.frac + (idx % 2 === 0 ? -36 : 36),
-        endY: cy + 20 + spec.len,
-        radius: 17 + (idx % 2) * 3,
-        phase: idx * 1.7,
-      }));
+      this.deadEnds = deadEndSpecs.map((spec, idx) => {
+        const sx = left + span * spec.frac;
+        const ex = sx + (idx % 2 === 0 ? -36 : 36);
+        const ey = cy + 20 + spec.len;
+        return {
+          id: idx,
+          pattern: spec.pattern,
+          baseStartX: sx,
+          baseEndX: ex,
+          baseEndY: ey,
+          startX: sx,
+          startY: cy + 20,
+          endX: ex,
+          endY: ey,
+          radius: 17 + (idx % 2) * 3,
+          phase: idx * 1.7,
+        };
+      });
     }
 
     buildNetwork() {
@@ -878,6 +887,29 @@
 
       for (const de of this.deadEnds) {
         de.alertTimer = Math.max(0, (de.alertTimer ?? 0) - dt);
+        if (this.level >= 2 && this.state === GAME_STATE.PLAYING) {
+          const speed = 1.15 + Math.min(0.8, (this.level - 2) * 0.15);
+          const t = this.time * speed + de.phase;
+          if (de.pattern === "pendulum") {
+            const dx = Math.sin(t) * 28;
+            de.startX = de.baseStartX + dx * 0.5;
+            de.endX = de.baseEndX + dx;
+            de.endY = de.baseEndY;
+          } else if (de.pattern === "bob") {
+            de.startX = de.baseStartX;
+            de.endX = de.baseEndX;
+            de.endY = de.baseEndY + Math.sin(t * 1.3) * 18;
+          } else {
+            // orbit
+            de.startX = de.baseStartX + Math.cos(t) * 14;
+            de.endX = de.baseEndX + Math.cos(t) * 20;
+            de.endY = de.baseEndY + Math.sin(t) * 14;
+          }
+        } else {
+          de.startX = de.baseStartX;
+          de.endX = de.baseEndX;
+          de.endY = de.baseEndY;
+        }
       }
       // Decay screen shake & update collision sparks / texts
       this.screenShake = Math.max(0, this.screenShake - dt * 22);
@@ -1301,6 +1333,29 @@
 
       for (const de of this.deadEnds) {
         de.alertTimer = Math.max(0, (de.alertTimer ?? 0) - dt);
+        if (this.level >= 2 && this.state === GAME_STATE.PLAYING) {
+          const speed = 1.15 + Math.min(0.8, (this.level - 2) * 0.15);
+          const t = this.time * speed + de.phase;
+          if (de.pattern === "pendulum") {
+            const dx = Math.sin(t) * 28;
+            de.startX = de.baseStartX + dx * 0.5;
+            de.endX = de.baseEndX + dx;
+            de.endY = de.baseEndY;
+          } else if (de.pattern === "bob") {
+            de.startX = de.baseStartX;
+            de.endX = de.baseEndX;
+            de.endY = de.baseEndY + Math.sin(t * 1.3) * 18;
+          } else {
+            // orbit
+            de.startX = de.baseStartX + Math.cos(t) * 14;
+            de.endX = de.baseEndX + Math.cos(t) * 20;
+            de.endY = de.baseEndY + Math.sin(t) * 14;
+          }
+        } else {
+          de.startX = de.baseStartX;
+          de.endX = de.baseEndX;
+          de.endY = de.baseEndY;
+        }
       }
       // Decay screen shake & update collision sparks / texts
       this.screenShake = Math.max(0, this.screenShake - dt * 22);
