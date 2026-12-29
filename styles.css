@@ -224,15 +224,27 @@ button:active {
   pointer-events: auto;
 }
 
+.hud-stats {
+  flex-wrap: wrap;
+}
+
+.hud-actions {
+  flex-shrink: 0;
+}
+
 .hud-stat {
   display: flex;
   flex-direction: column;
   padding: 8px 14px;
   border-radius: 10px;
-  background: rgba(10, 18, 16, 0.72);
-  border: 1px solid rgba(94, 234, 181, 0.18);
-  backdrop-filter: blur(6px);
-  min-width: 102px;
+  background: rgba(10, 18, 16, 0.78);
+  border: 1px solid rgba(94, 234, 181, 0.2);
+  backdrop-filter: blur(8px);
+  min-width: 92px;
+}
+
+.hud-value-amber {
+  color: var(--accent-amber);
 }
 
 .hud-label {
@@ -266,22 +278,116 @@ button:active {
   background: rgba(94, 234, 181, 0.12);
 }
 
-/* Bottom Rheostat Bar */
+/* Bottom Rheostat Control & Status Dock */
 .rheostat-bar {
   position: absolute;
-  bottom: 20px;
+  bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(520px, calc(100% - 28px));
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(10, 18, 16, 0.84);
+  border: 1px solid rgba(94, 234, 181, 0.25);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  z-index: 5;
+}
+
+.rheostat-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(94, 234, 181, 0.12);
+}
+
+.rheostat-control-row {
+  display: flex;
   align-items: center;
   gap: 14px;
-  width: min(460px, calc(100% - 32px));
-  padding: 12px 20px;
-  border-radius: 14px;
-  background: rgba(10, 18, 16, 0.8);
-  border: 1px solid rgba(94, 234, 181, 0.24);
-  backdrop-filter: blur(8px);
-  z-index: 5;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border: 1px solid transparent;
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.status-stable {
+  color: var(--accent-primary);
+  background: rgba(94, 234, 181, 0.12);
+  border-color: rgba(94, 234, 181, 0.32);
+}
+
+.status-low {
+  color: var(--accent-amber);
+  background: rgba(245, 185, 97, 0.12);
+  border-color: rgba(245, 185, 97, 0.35);
+}
+
+.status-overload {
+  color: var(--danger);
+  background: rgba(240, 110, 110, 0.14);
+  border-color: rgba(240, 110, 110, 0.4);
+}
+
+.barrier-indicators {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.barrier-chip {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.04);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.barrier-chip.active[data-color="cyan"] {
+  color: #48d6ce;
+  border-color: rgba(72, 214, 206, 0.6);
+  background: rgba(72, 214, 206, 0.14);
+  box-shadow: 0 0 10px rgba(72, 214, 206, 0.25);
+}
+
+.barrier-chip.active[data-color="amber"] {
+  color: #f5b961;
+  border-color: rgba(245, 185, 97, 0.6);
+  background: rgba(245, 185, 97, 0.14);
+  box-shadow: 0 0 10px rgba(245, 185, 97, 0.25);
+}
+
+.barrier-chip.active[data-color="coral"] {
+  color: #f06e6e;
+  border-color: rgba(240, 110, 110, 0.6);
+  background: rgba(240, 110, 110, 0.14);
+  box-shadow: 0 0 10px rgba(240, 110, 110, 0.25);
 }
 
 .rheostat-label {

@@ -31,9 +31,18 @@
         btnQuit: document.getElementById("btn-quit"),
         slider: document.getElementById("rheostat-slider"),
         readout: document.getElementById("rheostat-readout"),
+        hudLevel: document.getElementById("hud-level"),
+        hudScore: document.getElementById("hud-score"),
         hudCurrent: document.getElementById("hud-current"),
         hudResistance: document.getElementById("hud-resistance"),
         hudStability: document.getElementById("hud-stability"),
+        statusPill: document.getElementById("rheostat-status"),
+        statusText: document.getElementById("rheostat-status-text"),
+        barrierChips: [
+          document.getElementById("ind-b0"),
+          document.getElementById("ind-b1"),
+          document.getElementById("ind-b2"),
+        ],
       };
 
       // Viewport metrics
@@ -48,6 +57,8 @@
       this.rafId = null;
 
       // Core game parameters
+      this.level = 1;
+      this.score = 0;
       this.resistance = 50; // Ohms (10 - 100)
       this.voltage = 1200; // mV source
       this.current = this.voltage / this.resistance; // mA
@@ -155,6 +166,8 @@
 
     startGame() {
       this.state = GAME_STATE.PLAYING;
+      this.level = 1;
+      this.score = 0;
       this.stability = 100;
       this.setResistance(50);
       this.ui.mainMenu.classList.add("hidden");
@@ -545,26 +558,47 @@
       }
 
       if (this.state === GAME_STATE.PLAYING) {
-        // Gentle stability drift when current is outside the sweet spot (18 - 32 mA)
-        const targetDelta =
-          this.current > 36 || this.current < 16 ? -6 * dt : 4 * dt;
+        // Gentle stability drift when current is outside the sweet spot (16 - 36 mA)
+        const inSweetSpot = this.current >= 16 && this.current <= 36;
+        const targetDelta = inSweetSpot ? 4 * dt : -6 * dt;
         this.stability = Math.max(0, Math.min(100, this.stability + targetDelta));
+
+        // Accrue score while stable; bonus for open barriers
+        const openCount = this.barriers.filter((b) => b.open).length;
+        if (inSweetSpot) {
+          this.score += (12 + openCount * 10) * dt;
+          this.level = 1 + Math.floor(this.score / 500);
+        }
         this.updateHUD();
       }
     }
 
     updateHUD() {
+      if (this.ui.hudLevel) this.ui.hudLevel.textContent = String(this.level);
+      if (this.ui.hudScore) this.ui.hudScore.textContent = String(Math.floor(this.score));
       this.ui.hudCurrent.textContent = `${this.current.toFixed(1)} mA`;
       this.ui.hudResistance.innerHTML = `${this.resistance} &Omega;`;
       this.ui.hudStability.textContent = `${Math.round(this.stability)}%`;
 
       if (this.current > 36) {
         this.ui.hudCurrent.style.color = "#f06e6e";
+        if (this.ui.statusPill) this.ui.statusPill.className = "status-pill status-overload";
+        if (this.ui.statusText) this.ui.statusText.textContent = "OVERLOAD";
       } else if (this.current < 16) {
         this.ui.hudCurrent.style.color = "#f5b961";
+        if (this.ui.statusPill) this.ui.statusPill.className = "status-pill status-low";
+        if (this.ui.statusText) this.ui.statusText.textContent = "LOW FLOW";
       } else {
         this.ui.hudCurrent.style.color = "#5eeab5";
+        if (this.ui.statusPill) this.ui.statusPill.className = "status-pill status-stable";
+        if (this.ui.statusText) this.ui.statusText.textContent = "STABLE";
       }
+
+      this.barriers.forEach((b, idx) => {
+        const chip = this.ui.barrierChips[idx];
+        if (!chip) return;
+        chip.classList.toggle("active", b.open);
+      });
     }
 
     render() {

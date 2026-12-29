@@ -12,7 +12,15 @@
 
     <!-- In-game HUD (shown during play) -->
     <header id="hud" class="hud hidden" aria-live="polite">
-      <div class="hud-group">
+      <div class="hud-group hud-stats">
+        <div class="hud-stat">
+          <span class="hud-label">Level</span>
+          <span id="hud-level" class="hud-value hud-value-amber">1</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">Score</span>
+          <span id="hud-score" class="hud-value">0</span>
+        </div>
         <div class="hud-stat">
           <span class="hud-label">Current</span>
           <span id="hud-current" class="hud-value">0.0 mA</span>
@@ -26,7 +34,7 @@
           <span id="hud-stability" class="hud-value">100%</span>
         </div>
       </div>
-      <div class="hud-group">
+      <div class="hud-group hud-actions">
         <button id="btn-pause" class="btn-icon" type="button" title="Pause / Resume (P)">
           Pause
         </button>
@@ -36,18 +44,31 @@
       </div>
     </header>
 
-    <!-- Bottom Rheostat Control Bar (shown during play) -->
+    <!-- Bottom Rheostat Control & Status Dock (shown during play) -->
     <div id="rheostat-bar" class="rheostat-bar hidden">
-      <label for="rheostat-slider" class="rheostat-label">Rheostat Dial</label>
-      <input
-        id="rheostat-slider"
-        type="range"
-        min="10"
-        max="100"
-        value="50"
-        step="1"
-      />
-      <span id="rheostat-readout" class="rheostat-readout">50 &Omega;</span>
+      <div class="rheostat-status-row">
+        <div id="rheostat-status" class="status-pill status-stable">
+          <span class="status-dot"></span>
+          <span id="rheostat-status-text">STABLE</span>
+        </div>
+        <div class="barrier-indicators" aria-label="Barrier Status">
+          <span id="ind-b0" class="barrier-chip" data-color="cyan">30 &Omega;</span>
+          <span id="ind-b1" class="barrier-chip" data-color="amber">55 &Omega;</span>
+          <span id="ind-b2" class="barrier-chip" data-color="coral">80 &Omega;</span>
+        </div>
+      </div>
+      <div class="rheostat-control-row">
+        <label for="rheostat-slider" class="rheostat-label">Rheostat Dial</label>
+        <input
+          id="rheostat-slider"
+          type="range"
+          min="10"
+          max="100"
+          value="50"
+          step="1"
+        />
+        <span id="rheostat-readout" class="rheostat-readout">50 &Omega;</span>
+      </div>
     </div>
 
     <!-- Main Game Screen / Title Overlay -->
