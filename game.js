@@ -64,8 +64,8 @@
       this.current = this.voltage / this.resistance; // mA
       this.stability = 100;
 
-      // Pointer tracking for subtle interactive glow
-      this.pointer = { x: -999, y: -999, active: false };
+      // Pointer tracking for subtle interactive glow & rheostat coil dragging
+      this.pointer = { x: -999, y: -999, active: false, draggingArray: null, hoveredArray: null };
 
       // Living mycelium network
       this.nodes = [];
@@ -110,10 +110,39 @@
         this.pointer.x = e.clientX - rect.left;
         this.pointer.y = e.clientY - rect.top;
         this.pointer.active = true;
+
+        if (this.pointer.draggingArray && this.state === GAME_STATE.PLAYING) {
+          this.updateCoilFromPointer(this.pointer.draggingArray, this.pointer.x);
+        } else if (this.state === GAME_STATE.PLAYING) {
+          this.pointer.hoveredArray = this.hitTestRheostatArray(this.pointer.x, this.pointer.y);
+          this.canvas.style.cursor = this.pointer.hoveredArray ? "ew-resize" : "crosshair";
+        } else {
+          this.pointer.hoveredArray = null;
+          this.canvas.style.cursor = "crosshair";
+        }
+      });
+
+      this.canvas.addEventListener("pointerdown", (e) => {
+        if (this.state !== GAME_STATE.PLAYING) return;
+        const rect = this.canvas.getBoundingClientRect();
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const hit = this.hitTestRheostatArray(px, py);
+        if (hit) {
+          this.pointer.draggingArray = hit;
+          this.updateCoilFromPointer(hit, px);
+          this.canvas.setPointerCapture(e.pointerId);
+        }
+      });
+
+      this.canvas.addEventListener("pointerup", () => {
+        this.pointer.draggingArray = null;
       });
 
       this.canvas.addEventListener("pointerleave", () => {
         this.pointer.active = false;
+        this.pointer.hoveredArray = null;
+        this.pointer.draggingArray = null;
       });
 
       this.ui.btnStart.addEventListener("click", () => this.startGame());
@@ -157,7 +186,43 @@
     }
 
     setResistance(value) {
-      this.resistance = Math.max(10, Math.min(100, Math.round(value)));
+      const clamped = Math.max(10, Math.min(100, Math.round(value)));
+      for (const arr of this.rheostatArrays) {
+        arr.resistance = clamped;
+      }
+      this.resistance = clamped;
+      this.ui.slider.value = String(this.resistance);
+      this.ui.readout.innerHTML = `${this.resistance} &Omega;`;
+      this.current = this.voltage / this.resistance;
+      this.updateHUD();
+    }
+
+    hitTestRheostatArray(px, py) {
+      for (const arr of this.rheostatArrays) {
+        const left = arr.x - arr.width / 2 - 6;
+        const right = arr.x + arr.width / 2 + 6;
+        const top = arr.y - 6;
+        const bottom = arr.y + arr.height + 6;
+        if (px >= left && px <= right && py >= top && py <= bottom) {
+          return arr;
+        }
+      }
+      return null;
+    }
+
+    updateCoilFromPointer(arr, px) {
+      const padX = 10;
+      const startX = arr.x - arr.width / 2 + padX;
+      const innerW = arr.width - padX * 2;
+      const ratio = Math.max(0, Math.min(1, (px - startX) / innerW));
+      arr.resistance = Math.round(10 + ratio * 90);
+      this.recalcNetworkResistance();
+    }
+
+    recalcNetworkResistance() {
+      if (!this.rheostatArrays.length) return;
+      const total = this.rheostatArrays.reduce((sum, arr) => sum + arr.resistance, 0);
+      this.resistance = Math.round(total / this.rheostatArrays.length);
       this.ui.slider.value = String(this.resistance);
       this.ui.readout.innerHTML = `${this.resistance} &Omega;`;
       this.current = this.voltage / this.resistance;
@@ -353,9 +418,10 @@
           id: idx,
           x: ax,
           y: cy - 92,
-          width: 68,
-          height: 52,
+          width: 78,
+          height: 54,
           coils: 6,
+          resistance: this.resistance,
           label: `R-${idx + 1}`,
           phase: idx * 1.1,
         });
@@ -1015,16 +1081,19 @@
     }
 
     drawRheostatArrays(ctx) {
-      const ratio = (this.resistance - 10) / 90;
-
       for (const arr of this.rheostatArrays) {
+        const ratio = ((arr.resistance ?? this.resistance) - 10) / 90;
+        const isActive =
+          this.pointer.draggingArray === arr || this.pointer.hoveredArray === arr;
         const x = arr.x - arr.width / 2;
         const y = arr.y;
         const connY = this.conveyor.y - this.conveyor.height / 2;
 
         ctx.save();
         // Tether filaments down to the conveyor
-        ctx.strokeStyle = "rgba(94, 234, 181, 0.35)";
+        ctx.strokeStyle = isActive
+          ? "rgba(245, 185, 97, 0.65)"
+          : "rgba(94, 234, 181, 0.35)";
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(arr.x - 14, y + arr.height);
@@ -1034,9 +1103,11 @@
         ctx.stroke();
 
         // Array casing
-        ctx.fillStyle = "rgba(10, 22, 19, 0.9)";
-        ctx.strokeStyle = "rgba(94, 234, 181, 0.4)";
-        ctx.lineWidth = 1.6;
+        ctx.fillStyle = "rgba(10, 22, 19, 0.92)";
+        ctx.strokeStyle = isActive
+          ? "rgba(245, 185, 97, 0.85)"
+          : "rgba(94, 234, 181, 0.42)";
+        ctx.lineWidth = isActive ? 2.2 : 1.6;
         ctx.beginPath();
         ctx.roundRect(x, y, arr.width, arr.height, 8);
         ctx.fill();
@@ -1058,7 +1129,7 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Active wiper indicator synced to resistance
+        // Active wiper indicator synced to this coil's resistance
         const wiperX = x + padX + ratio * innerW;
         ctx.beginPath();
         ctx.moveTo(wiperX, y + 10);
@@ -1068,15 +1139,15 @@
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(wiperX, y + 12, 3.5, 0, Math.PI * 2);
+        ctx.arc(wiperX, y + 12, isActive ? 4.5 : 3.5, 0, Math.PI * 2);
         ctx.fillStyle = "#f5b961";
         ctx.fill();
 
-        // Label
-        ctx.font = "600 9px ui-monospace, Menlo, monospace";
-        ctx.fillStyle = "rgba(182, 232, 214, 0.85)";
+        // Label + live resistance value
+        ctx.font = "600 9.5px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = isActive ? "#f5b961" : "rgba(182, 232, 214, 0.9)";
         ctx.textAlign = "center";
-        ctx.fillText(arr.label, arr.x, y - 6);
+        ctx.fillText(`${arr.label} · ${Math.round(arr.resistance ?? this.resistance)} Ω`, arr.x, y - 7);
         ctx.restore();
       }
     }
