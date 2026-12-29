@@ -86,7 +86,7 @@
       this.mistBands = [];
 
       // Core gameplay structures
-      this.conveyor = { y: 0, left: 0, right: 0, height: 42, beltOffset: 0, carriers: [] };
+      this.conveyor = { y: 0, left: 0, right: 0, height: 42, beltOffset: 0, speed: 30, carriers: [] };
       this.rheostatArrays = [];
       this.barriers = [];
       this.deadEnds = [];
@@ -661,11 +661,16 @@
         }
       }
 
-      // Animate main conveyor belt and carriers
-      const speedRatio = this.state === GAME_STATE.PLAYING ? this.current / 22 : 0.7;
-      this.conveyor.beltOffset = (this.conveyor.beltOffset + 42 * speedRatio * dt) % 28;
+      // Animate main conveyor belt and carriers (speed directly modulated by resistance)
+      const normRes = (this.resistance - 10) / 90; // 0 (fast) -> 1 (slow)
+      const targetSpeed = this.state === GAME_STATE.PLAYING ? 140 - normRes * 115 : 46;
+      this.conveyor.speed += (targetSpeed - (this.conveyor.speed ?? targetSpeed)) * Math.min(1, dt * 8);
+      const speedPx = this.conveyor.speed;
+      const span = Math.max(1, this.conveyor.right - this.conveyor.left);
+
+      this.conveyor.beltOffset = (this.conveyor.beltOffset + speedPx * dt) % 28;
       for (const carrier of this.conveyor.carriers) {
-        carrier.t += 0.085 * speedRatio * dt;
+        carrier.t += (speedPx / span) * dt;
         if (carrier.t > 1) carrier.t -= 1;
       }
 
@@ -991,11 +996,16 @@
     }
 
     drawMist(ctx) {
-      // Animate main conveyor belt and carriers
-      const speedRatio = this.state === GAME_STATE.PLAYING ? this.current / 22 : 0.7;
-      this.conveyor.beltOffset = (this.conveyor.beltOffset + 42 * speedRatio * dt) % 28;
+      // Animate main conveyor belt and carriers (speed directly modulated by resistance)
+      const normRes = (this.resistance - 10) / 90; // 0 (fast) -> 1 (slow)
+      const targetSpeed = this.state === GAME_STATE.PLAYING ? 140 - normRes * 115 : 46;
+      this.conveyor.speed += (targetSpeed - (this.conveyor.speed ?? targetSpeed)) * Math.min(1, dt * 8);
+      const speedPx = this.conveyor.speed;
+      const span = Math.max(1, this.conveyor.right - this.conveyor.left);
+
+      this.conveyor.beltOffset = (this.conveyor.beltOffset + speedPx * dt) % 28;
       for (const carrier of this.conveyor.carriers) {
-        carrier.t += 0.085 * speedRatio * dt;
+        carrier.t += (speedPx / span) * dt;
         if (carrier.t > 1) carrier.t -= 1;
       }
 
@@ -1100,14 +1110,25 @@
       ctx.fill();
       ctx.stroke();
 
-      // Clip interior for moving chevrons
+      // Clip interior for moving slats & directional chevrons
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(c.left + 4, top + 4, span - 8, c.height - 8, 10);
       ctx.clip();
 
-      ctx.strokeStyle = "rgba(94, 234, 181, 0.28)";
-      ctx.lineWidth = 2;
+      // Moving belt slats
+      ctx.strokeStyle = "rgba(94, 234, 181, 0.16)";
+      ctx.lineWidth = 1.5;
+      for (let x = c.left - 28 + c.beltOffset; x < c.right + 28; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x - 14, top + 5);
+        ctx.lineTo(x - 14, top + c.height - 5);
+        ctx.stroke();
+      }
+
+      // Brighter directional chevrons
+      ctx.strokeStyle = c.speed > 95 ? "rgba(240, 110, 110, 0.48)" : "rgba(94, 234, 181, 0.42)";
+      ctx.lineWidth = 2.2;
       for (let x = c.left - 28 + c.beltOffset; x < c.right + 28; x += 28) {
         ctx.beginPath();
         ctx.moveTo(x - 6, top + 10);
@@ -1117,25 +1138,50 @@
       }
       ctx.restore();
 
-      // End rollers
+      // Rotating end rollers with spokes synced to belt offset
+      const rollerAngle = (c.beltOffset / 28) * Math.PI * 2;
       for (const rx of [c.left + 12, c.right - 12]) {
         ctx.beginPath();
-        ctx.arc(rx, c.y, 8, 0, Math.PI * 2);
-        ctx.fillStyle = "#162d27";
+        ctx.arc(rx, c.y, 9, 0, Math.PI * 2);
+        ctx.fillStyle = "#142b25";
         ctx.fill();
-        ctx.strokeStyle = "rgba(94, 234, 181, 0.5)";
+        ctx.strokeStyle = "rgba(94, 234, 181, 0.58)";
         ctx.lineWidth = 1.6;
         ctx.stroke();
+
+        ctx.strokeStyle = "rgba(94, 234, 181, 0.5)";
+        ctx.lineWidth = 1.4;
+        for (let s = 0; s < 2; s++) {
+          const a = rollerAngle + s * (Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(rx - Math.cos(a) * 6, c.y - Math.sin(a) * 6);
+          ctx.lineTo(rx + Math.cos(a) * 6, c.y + Math.sin(a) * 6);
+          ctx.stroke();
+        }
       }
 
-      // Moving bio-charge carriers along the conveyor
+      // Moving bio-charge carriers along the conveyor with speed-scaled motion trails
+      const trailLen = Math.min(34, Math.max(8, c.speed * 0.24));
       for (const carrier of c.carriers) {
         const cx = c.left + 18 + carrier.t * (span - 36);
         const bob = Math.sin(this.time * 3 + carrier.phase) * 1.5;
+
+        const trail = ctx.createLinearGradient(cx - trailLen, c.y + bob, cx, c.y + bob);
+        trail.addColorStop(0, "rgba(94, 234, 181, 0)");
+        trail.addColorStop(1, carrier.color);
+        ctx.globalAlpha = 0.38;
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = carrier.size * 0.9;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(Math.max(c.left + 18, cx - trailLen), c.y + bob);
+        ctx.lineTo(cx, c.y + bob);
+        ctx.stroke();
+
         const glow = ctx.createRadialGradient(cx, c.y + bob, 1, cx, c.y + bob, carrier.size * 2.1);
         glow.addColorStop(0, carrier.color);
         glow.addColorStop(1, "rgba(0, 0, 0, 0)");
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = 0.48;
         ctx.fillStyle = glow;
         ctx.beginPath();
         ctx.arc(cx, c.y + bob, carrier.size * 2.1, 0, Math.PI * 2);
@@ -1147,6 +1193,12 @@
         ctx.arc(cx, c.y + bob, carrier.size * 0.72, 0, Math.PI * 2);
         ctx.fill();
       }
+
+      // Live conveyor speed readout badge below track center
+      ctx.font = "600 10px ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = c.speed > 95 ? "#f06e6e" : c.speed < 45 ? "#f5b961" : "#5eeab5";
+      ctx.fillText(`BELT SPEED · ${Math.round(c.speed)} u/s`, (c.left + c.right) / 2, top + c.height + 16);
 
       ctx.restore();
     }
