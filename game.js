@@ -67,6 +67,9 @@
       // Pointer tracking for subtle interactive glow & rheostat coil dragging
       this.pointer = { x: -999, y: -999, active: false, draggingArray: null, hoveredArray: null };
 
+      // Held keyboard keys for smooth continuous rheostat control
+      this.keys = new Set();
+
       // Living mycelium network
       this.nodes = [];
       this.edges = [];
@@ -159,19 +162,29 @@
       });
 
       window.addEventListener("keydown", (e) => {
+        const key = e.key.toLowerCase();
         if (this.state === GAME_STATE.PLAYING) {
-          if (e.key === "ArrowLeft") {
-            this.setResistance(this.resistance - 2);
-          } else if (e.key === "ArrowRight") {
-            this.setResistance(this.resistance + 2);
-          } else if (e.key.toLowerCase() === "p" || e.key === "Escape") {
-            this.togglePause();
+          if (["arrowleft", "arrowright", "arrowup", "arrowdown"].includes(key)) {
+            e.preventDefault();
           }
+          if (key === "p" || key === "escape") {
+            if (!e.repeat) this.togglePause();
+            return;
+          }
+          this.keys.add(key);
         } else if (this.state === GAME_STATE.PAUSED) {
-          if (e.key.toLowerCase() === "p" || e.key === "Escape") {
+          if ((key === "p" || key === "escape") && !e.repeat) {
             this.togglePause();
           }
         }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        this.keys.delete(e.key.toLowerCase());
+      });
+
+      window.addEventListener("blur", () => {
+        this.keys.clear();
       });
     }
 
@@ -193,6 +206,19 @@
       this.resistance = clamped;
       this.ui.slider.value = String(this.resistance);
       this.ui.readout.innerHTML = `${this.resistance} &Omega;`;
+      this.current = this.voltage / this.resistance;
+      this.updateHUD();
+    }
+
+    setResistanceSmooth(value) {
+      const clamped = Math.max(10, Math.min(100, value));
+      for (const arr of this.rheostatArrays) {
+        arr.resistance = clamped;
+      }
+      this.resistance = clamped;
+      const rounded = Math.round(clamped);
+      this.ui.slider.value = String(rounded);
+      this.ui.readout.innerHTML = `${rounded} &Omega;`;
       this.current = this.voltage / this.resistance;
       this.updateHUD();
     }
@@ -576,6 +602,18 @@
 
       this.time += dt;
 
+      // Smooth continuous keyboard rheostat adjustment
+      if (this.state === GAME_STATE.PLAYING && this.keys.size > 0) {
+        const dec = this.keys.has("arrowleft") || this.keys.has("a");
+        const inc = this.keys.has("arrowright") || this.keys.has("d");
+        const dir = (inc ? 1 : 0) - (dec ? 1 : 0);
+        if (dir !== 0) {
+          const rate = this.keys.has("shift") ? 18 : 52; // Ohms per second
+          const next = Math.max(10, Math.min(100, this.resistance + dir * rate * dt));
+          this.setResistanceSmooth(next);
+        }
+      }
+
       // Flow speed scales with current (inversely with resistance)
       const flowFactor = this.state === GAME_STATE.PLAYING ? this.current / 24 : 0.75;
 
@@ -643,7 +681,7 @@
       if (this.ui.hudLevel) this.ui.hudLevel.textContent = String(this.level);
       if (this.ui.hudScore) this.ui.hudScore.textContent = String(Math.floor(this.score));
       this.ui.hudCurrent.textContent = `${this.current.toFixed(1)} mA`;
-      this.ui.hudResistance.innerHTML = `${this.resistance} &Omega;`;
+      this.ui.hudResistance.innerHTML = `${Math.round(this.resistance)} &Omega;`;
       this.ui.hudStability.textContent = `${Math.round(this.stability)}%`;
 
       if (this.current > 36) {
