@@ -70,9 +70,16 @@
       this.foreHills = [];
       this.mistBands = [];
 
+      // Core gameplay structures
+      this.conveyor = { y: 0, left: 0, right: 0, height: 42, beltOffset: 0, carriers: [] };
+      this.rheostatArrays = [];
+      this.barriers = [];
+      this.deadEnds = [];
+
       this.bindEvents();
       this.resize();
       this.buildGrove();
+      this.buildSystems();
       this.buildNetwork();
       this.seedAmbientSpores();
       this.updateHUD();
@@ -83,6 +90,7 @@
       window.addEventListener("resize", () => {
         this.resize();
         this.buildGrove();
+        this.buildSystems();
         this.buildNetwork();
       });
 
@@ -293,6 +301,88 @@
       return points[points.length - 1].y;
     }
 
+    buildSystems() {
+      const w = this.width;
+      const h = this.height;
+      const cy = Math.round(h * 0.56);
+      const left = Math.max(48, Math.round(w * 0.08));
+      const right = Math.min(w - 48, Math.round(w * 0.92));
+      const span = right - left;
+
+      // 1. Main Conveyor System
+      const carriers = [];
+      const carrierCount = Math.max(4, Math.floor(span / 160));
+      const carrierColors = ["#5eeab5", "#f5b961", "#48d6ce", "#5eeab5"];
+      for (let i = 0; i < carrierCount; i++) {
+        carriers.push({
+          t: i / carrierCount,
+          color: carrierColors[i % carrierColors.length],
+          size: 8 + (i % 2) * 2,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+
+      this.conveyor = {
+        y: cy,
+        left,
+        right,
+        height: 40,
+        beltOffset: 0,
+        carriers,
+      };
+
+      // 2. Hyphae-Network Rheostat Arrays (anchored along the conveyor)
+      this.rheostatArrays = [];
+      const arrayFractions = [0.22, 0.5, 0.78];
+      arrayFractions.forEach((frac, idx) => {
+        const ax = left + span * frac;
+        this.rheostatArrays.push({
+          id: idx,
+          x: ax,
+          y: cy - 92,
+          width: 68,
+          height: 52,
+          coils: 6,
+          label: `R-${idx + 1}`,
+          phase: idx * 1.1,
+        });
+      });
+
+      // 3. Color-Coded Barrier Objects (positioned along the conveyor)
+      const barrierSpecs = [
+        { frac: 0.36, color: "#48d6ce", rgb: "72, 214, 206", targetOhm: 30, label: "30 Ω" },
+        { frac: 0.64, color: "#f5b961", rgb: "245, 185, 97", targetOhm: 55, label: "55 Ω" },
+        { frac: 0.88, color: "#f06e6e", rgb: "240, 110, 110", targetOhm: 80, label: "80 Ω" },
+      ];
+      this.barriers = barrierSpecs.map((spec, idx) => ({
+        id: idx,
+        x: left + span * spec.frac,
+        y: cy,
+        color: spec.color,
+        rgb: spec.rgb,
+        targetOhm: spec.targetOhm,
+        label: spec.label,
+        open: false,
+        openAmount: 0,
+      }));
+
+      // 4. Dormant Spore Dead-End Objects (branching spurs off the conveyor)
+      const deadEndSpecs = [
+        { frac: 0.14, dir: 1, len: 74 },
+        { frac: 0.5, dir: 1, len: 86 },
+        { frac: 0.82, dir: 1, len: 68 },
+      ];
+      this.deadEnds = deadEndSpecs.map((spec, idx) => ({
+        id: idx,
+        startX: left + span * spec.frac,
+        startY: cy + 20,
+        endX: left + span * spec.frac + (idx % 2 === 0 ? -36 : 36),
+        endY: cy + 20 + spec.len,
+        radius: 17 + (idx % 2) * 3,
+        phase: idx * 1.7,
+      }));
+    }
+
     buildNetwork() {
       this.nodes = [];
       this.edges = [];
@@ -421,6 +511,22 @@
         }
       }
 
+      // Animate main conveyor belt and carriers
+      const speedRatio = this.state === GAME_STATE.PLAYING ? this.current / 22 : 0.7;
+      this.conveyor.beltOffset = (this.conveyor.beltOffset + 42 * speedRatio * dt) % 28;
+      for (const carrier of this.conveyor.carriers) {
+        carrier.t += 0.085 * speedRatio * dt;
+        if (carrier.t > 1) carrier.t -= 1;
+      }
+
+      // Smoothly update color-coded barrier gates based on rheostat resistance
+      for (const barrier of this.barriers) {
+        const diff = Math.abs(this.resistance - barrier.targetOhm);
+        barrier.open = diff <= 12;
+        const target = barrier.open ? 1 : 0;
+        barrier.openAmount += (target - barrier.openAmount) * Math.min(1, dt * 6);
+      }
+
       for (const band of this.mistBands) {
         band.x += band.speed * dt;
         if (band.x - band.rx > this.width) band.x = -band.rx;
@@ -487,6 +593,12 @@
 
       // Drifting underground mist
       this.drawMist(ctx);
+
+      // Core gameplay structures: spurs/dead-ends, conveyor, rheostat arrays, barriers
+      this.drawDeadEnds(ctx);
+      this.drawConveyor(ctx);
+      this.drawRheostatArrays(ctx);
+      this.drawBarriers(ctx);
 
       // Draw hyphae edges
       ctx.lineCap = "round";
@@ -708,6 +820,22 @@
     }
 
     drawMist(ctx) {
+      // Animate main conveyor belt and carriers
+      const speedRatio = this.state === GAME_STATE.PLAYING ? this.current / 22 : 0.7;
+      this.conveyor.beltOffset = (this.conveyor.beltOffset + 42 * speedRatio * dt) % 28;
+      for (const carrier of this.conveyor.carriers) {
+        carrier.t += 0.085 * speedRatio * dt;
+        if (carrier.t > 1) carrier.t -= 1;
+      }
+
+      // Smoothly update color-coded barrier gates based on rheostat resistance
+      for (const barrier of this.barriers) {
+        const diff = Math.abs(this.resistance - barrier.targetOhm);
+        barrier.open = diff <= 12;
+        const target = barrier.open ? 1 : 0;
+        barrier.openAmount += (target - barrier.openAmount) * Math.min(1, dt * 6);
+      }
+
       for (const band of this.mistBands) {
         const grad = ctx.createRadialGradient(band.x, band.y, 4, band.x, band.y, band.rx);
         grad.addColorStop(0, `rgba(94, 234, 181, ${band.alpha})`);
@@ -719,6 +847,246 @@
         ctx.beginPath();
         ctx.arc(0, 0, band.rx, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    drawDeadEnds(ctx) {
+      for (const de of this.deadEnds) {
+        const pulse = 0.65 + 0.35 * Math.sin(this.time * 1.1 + de.phase);
+
+        // Branching spur track leading into the dead-end pod
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(de.startX, de.startY);
+        ctx.quadraticCurveTo(de.startX, de.endY - 18, de.endX, de.endY);
+        ctx.strokeStyle = "rgba(38, 46, 44, 0.9)";
+        ctx.lineWidth = 10;
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(de.startX, de.startY);
+        ctx.quadraticCurveTo(de.startX, de.endY - 18, de.endX, de.endY);
+        ctx.strokeStyle = "rgba(130, 108, 150, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Dormant spore pod outer halo
+        const glow = ctx.createRadialGradient(de.endX, de.endY, 2, de.endX, de.endY, de.radius * 2.1);
+        glow.addColorStop(0, `rgba(148, 114, 178, ${0.22 * pulse})`);
+        glow.addColorStop(1, "rgba(148, 114, 178, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(de.endX, de.endY, de.radius * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pod body
+        ctx.beginPath();
+        ctx.arc(de.endX, de.endY, de.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#1a1722";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(168, 132, 198, ${0.45 + 0.2 * pulse})`;
+        ctx.stroke();
+
+        // Inner dormant ring + X seal
+        ctx.beginPath();
+        ctx.arc(de.endX, de.endY, de.radius * 0.48, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(116, 86, 146, ${0.45 * pulse})`;
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(220, 196, 240, 0.55)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(de.endX - 4, de.endY - 4);
+        ctx.lineTo(de.endX + 4, de.endY + 4);
+        ctx.moveTo(de.endX + 4, de.endY - 4);
+        ctx.lineTo(de.endX - 4, de.endY + 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    drawConveyor(ctx) {
+      const c = this.conveyor;
+      const top = c.y - c.height / 2;
+      const span = c.right - c.left;
+
+      ctx.save();
+      // Subtle glow under conveyor track
+      ctx.fillStyle = "rgba(94, 234, 181, 0.06)";
+      ctx.fillRect(c.left - 8, top - 6, span + 16, c.height + 12);
+
+      // Conveyor housing / rails
+      ctx.fillStyle = "rgba(8, 18, 16, 0.9)";
+      ctx.strokeStyle = "rgba(94, 234, 181, 0.35)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(c.left, top, span, c.height, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // Clip interior for moving chevrons
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(c.left + 4, top + 4, span - 8, c.height - 8, 10);
+      ctx.clip();
+
+      ctx.strokeStyle = "rgba(94, 234, 181, 0.28)";
+      ctx.lineWidth = 2;
+      for (let x = c.left - 28 + c.beltOffset; x < c.right + 28; x += 28) {
+        ctx.beginPath();
+        ctx.moveTo(x - 6, top + 10);
+        ctx.lineTo(x + 5, c.y);
+        ctx.lineTo(x - 6, top + c.height - 10);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // End rollers
+      for (const rx of [c.left + 12, c.right - 12]) {
+        ctx.beginPath();
+        ctx.arc(rx, c.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = "#162d27";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(94, 234, 181, 0.5)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      // Moving bio-charge carriers along the conveyor
+      for (const carrier of c.carriers) {
+        const cx = c.left + 18 + carrier.t * (span - 36);
+        const bob = Math.sin(this.time * 3 + carrier.phase) * 1.5;
+        const glow = ctx.createRadialGradient(cx, c.y + bob, 1, cx, c.y + bob, carrier.size * 2.1);
+        glow.addColorStop(0, carrier.color);
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cx, c.y + bob, carrier.size * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = carrier.color;
+        ctx.beginPath();
+        ctx.arc(cx, c.y + bob, carrier.size * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    drawRheostatArrays(ctx) {
+      const ratio = (this.resistance - 10) / 90;
+
+      for (const arr of this.rheostatArrays) {
+        const x = arr.x - arr.width / 2;
+        const y = arr.y;
+        const connY = this.conveyor.y - this.conveyor.height / 2;
+
+        ctx.save();
+        // Tether filaments down to the conveyor
+        ctx.strokeStyle = "rgba(94, 234, 181, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(arr.x - 14, y + arr.height);
+        ctx.lineTo(arr.x - 14, connY);
+        ctx.moveTo(arr.x + 14, y + arr.height);
+        ctx.lineTo(arr.x + 14, connY);
+        ctx.stroke();
+
+        // Array casing
+        ctx.fillStyle = "rgba(10, 22, 19, 0.9)";
+        ctx.strokeStyle = "rgba(94, 234, 181, 0.4)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(x, y, arr.width, arr.height, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Hyphae resistance coil zig-zag
+        const padX = 10;
+        const innerW = arr.width - padX * 2;
+        const midY = y + arr.height * 0.56;
+        ctx.beginPath();
+        ctx.moveTo(x + padX, midY);
+        for (let i = 0; i < arr.coils; i++) {
+          const sx = x + padX + ((i + 0.5) / arr.coils) * innerW;
+          const sy = midY + (i % 2 === 0 ? -9 : 9);
+          ctx.lineTo(sx, sy);
+        }
+        ctx.lineTo(x + arr.width - padX, midY);
+        ctx.strokeStyle = "rgba(94, 234, 181, 0.72)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Active wiper indicator synced to resistance
+        const wiperX = x + padX + ratio * innerW;
+        ctx.beginPath();
+        ctx.moveTo(wiperX, y + 10);
+        ctx.lineTo(wiperX, midY + 12);
+        ctx.strokeStyle = "#f5b961";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(wiperX, y + 12, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#f5b961";
+        ctx.fill();
+
+        // Label
+        ctx.font = "600 9px ui-monospace, Menlo, monospace";
+        ctx.fillStyle = "rgba(182, 232, 214, 0.85)";
+        ctx.textAlign = "center";
+        ctx.fillText(arr.label, arr.x, y - 6);
+        ctx.restore();
+      }
+    }
+
+    drawBarriers(ctx) {
+      const halfH = this.conveyor.height / 2 + 12;
+
+      for (const b of this.barriers) {
+        const closedAlpha = 1 - b.openAmount * 0.72;
+        const gateOffset = b.openAmount * 18;
+
+        ctx.save();
+        // Forcefield beam across the conveyor
+        ctx.strokeStyle = `rgba(${b.rgb}, ${0.75 * closedAlpha})`;
+        ctx.lineWidth = b.open ? 2 : 5;
+        ctx.beginPath();
+        ctx.moveTo(b.x, b.y - halfH);
+        ctx.lineTo(b.x, b.y - gateOffset);
+        ctx.moveTo(b.x, b.y + gateOffset);
+        ctx.lineTo(b.x, b.y + halfH);
+        ctx.stroke();
+
+        // Soft barrier glow
+        const bg = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, 28);
+        bg.addColorStop(0, `rgba(${b.rgb}, ${0.28 * closedAlpha})`);
+        bg.addColorStop(1, `rgba(${b.rgb}, 0)`);
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, 28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Top & bottom barrier pylons
+        for (const py of [b.y - halfH, b.y + halfH]) {
+          ctx.beginPath();
+          ctx.arc(b.x, py, 5, 0, Math.PI * 2);
+          ctx.fillStyle = b.color;
+          ctx.fill();
+        }
+
+        // Resistance threshold badge
+        ctx.font = "600 10px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = b.open ? "#5eeab5" : b.color;
+        ctx.fillText(b.label, b.x, b.y - halfH - 10);
         ctx.restore();
       }
     }
