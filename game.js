@@ -41,6 +41,7 @@
         btnStart: document.getElementById("btn-start"),
         btnHow: document.getElementById("btn-how"),
         btnPause: document.getElementById("btn-pause"),
+        btnRestart: document.getElementById("btn-restart"),
         btnMenu: document.getElementById("btn-menu"),
         btnResume: document.getElementById("btn-resume"),
         btnQuit: document.getElementById("btn-quit"),
@@ -227,6 +228,9 @@
         this.ui.howPanel.classList.toggle("hidden");
       });
       this.ui.btnPause.addEventListener("click", () => this.togglePause());
+      if (this.ui.btnRestart) {
+        this.ui.btnRestart.addEventListener("click", () => this.startGame());
+      }
       this.ui.btnResume.addEventListener("click", () => this.togglePause());
       this.ui.btnMenu.addEventListener("click", () => this.returnToMenu());
       this.ui.btnQuit.addEventListener("click", () => this.returnToMenu());
@@ -258,6 +262,10 @@
           }
           if (key === "p" || key === "escape") {
             if (!e.repeat) this.togglePause();
+            return;
+          }
+          if (key === "r" && !e.repeat) {
+            this.startGame();
             return;
           }
           this.keys.add(key);
@@ -349,6 +357,13 @@
       this.level = 1;
       this.score = 0;
       this.stability = 100;
+      this.selectedArrayId = null;
+      this.pointer.draggingArray = null;
+      this.pointer.hoveredArray = null;
+      this.keys.clear();
+      this.collisionSparks = [];
+      this.collisionTexts = [];
+      this.screenShake = 0;
       this.objectives = {
         cleanPasses: 0,
         targetPasses: 3,
@@ -359,9 +374,12 @@
       this.rhythm.phaseIndex = 0;
       this.rhythm.phaseTimer = 0;
       this.rhythm.beatTimer = 0;
+      this.rhythm.beatPulse = 0;
       this.rhythm.syncTime = 0;
       this.rhythm.streak = 0;
+      this.rhythm.feedbackText = "";
       this.rhythm.feedbackAlpha = 0;
+      this.buildSystems();
       this.setResistance(50);
       this.ui.mainMenu.classList.add("hidden");
       this.ui.pauseOverlay.classList.add("hidden");
