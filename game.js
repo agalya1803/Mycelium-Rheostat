@@ -62,8 +62,17 @@
       this.pulses = [];
       this.spores = [];
 
+      // Subterranean fungal grove scenery
+      this.stalactites = [];
+      this.roots = [];
+      this.mushrooms = [];
+      this.midHills = [];
+      this.foreHills = [];
+      this.mistBands = [];
+
       this.bindEvents();
       this.resize();
+      this.buildGrove();
       this.buildNetwork();
       this.seedAmbientSpores();
       this.updateHUD();
@@ -73,6 +82,7 @@
     bindEvents() {
       window.addEventListener("resize", () => {
         this.resize();
+        this.buildGrove();
         this.buildNetwork();
       });
 
@@ -161,6 +171,126 @@
       this.ui.rheostatBar.classList.add("hidden");
       this.ui.pauseOverlay.classList.add("hidden");
       this.ui.mainMenu.classList.remove("hidden");
+    }
+
+    buildGrove() {
+      const w = this.width;
+      const h = this.height;
+
+      // Upper cavern stalactites
+      this.stalactites = [];
+      const stalCount = Math.max(10, Math.floor(w / 95));
+      for (let i = 0; i <= stalCount; i++) {
+        const x = (i / stalCount) * w + (Math.random() - 0.5) * 40;
+        const baseW = 45 + Math.random() * 85;
+        const drop = 42 + Math.random() * Math.min(130, h * 0.19);
+        this.stalactites.push({ x, baseW, drop });
+      }
+
+      // Hanging subterranean root tendrils
+      this.roots = [];
+      const rootCount = Math.max(7, Math.floor(w / 140));
+      for (let i = 0; i < rootCount; i++) {
+        const x = Math.random() * w;
+        const len = 70 + Math.random() * Math.min(170, h * 0.25);
+        const sway = (Math.random() - 0.5) * 46;
+        const hasBulb = Math.random() > 0.35;
+        this.roots.push({
+          x,
+          len,
+          sway,
+          width: 1.4 + Math.random() * 2.2,
+          phase: Math.random() * Math.PI * 2,
+          hasBulb,
+          hue: Math.random() > 0.3 ? "94, 234, 181" : "245, 185, 97",
+        });
+      }
+
+      // Midground & foreground rolling soil hills
+      this.midHills = this.createHillPoints(w, h * 0.84, 34, 9);
+      this.foreHills = this.createHillPoints(w, h * 0.91, 24, 11);
+
+      // Soft bioluminescent mist bands
+      this.mistBands = [];
+      for (let i = 0; i < 4; i++) {
+        this.mistBands.push({
+          x: Math.random() * w,
+          y: h * (0.64 + i * 0.08),
+          rx: w * (0.28 + Math.random() * 0.18),
+          ry: 38 + Math.random() * 42,
+          speed: (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 7),
+          alpha: 0.035 + Math.random() * 0.03,
+        });
+      }
+
+      // Glowing mushrooms clustered along the grove floor
+      this.mushrooms = [];
+      const mushCount = Math.max(12, Math.min(26, Math.floor(w / 62)));
+      const palettes = [
+        { cap: "#2cd9a2", glow: "94, 234, 181", gill: "#b6ffe4" },
+        { cap: "#22a8a1", glow: "72, 214, 206", gill: "#b8f7f3" },
+        { cap: "#e2a24b", glow: "245, 185, 97", gill: "#ffe7be" },
+      ];
+
+      for (let i = 0; i < mushCount; i++) {
+        const layer = i < mushCount * 0.48 ? "mid" : "fore";
+        const x = 28 + Math.random() * (w - 56);
+        const groundY =
+          layer === "mid"
+            ? this.sampleHillY(this.midHills, x)
+            : this.sampleHillY(this.foreHills, x);
+
+        const scale = layer === "mid" ? 0.55 + Math.random() * 0.4 : 0.8 + Math.random() * 0.65;
+        const palette = palettes[Math.floor(Math.random() * palettes.length)];
+        const spotCount = 2 + Math.floor(Math.random() * 4);
+        const spots = [];
+        for (let s = 0; s < spotCount; s++) {
+          spots.push({
+            ox: (Math.random() - 0.5) * 1.15,
+            oy: -0.18 - Math.random() * 0.52,
+            r: 0.08 + Math.random() * 0.09,
+          });
+        }
+
+        this.mushrooms.push({
+          x,
+          y: groundY + 6,
+          stemH: (34 + Math.random() * 38) * scale,
+          stemW: (5 + Math.random() * 5) * scale,
+          capW: (26 + Math.random() * 26) * scale,
+          capH: (16 + Math.random() * 14) * scale,
+          lean: (Math.random() - 0.5) * 18 * scale,
+          phase: Math.random() * Math.PI * 2,
+          palette,
+          layer,
+          spots,
+        });
+      }
+
+      this.mushrooms.sort((a, b) => (a.layer === b.layer ? a.y - b.y : a.layer === "mid" ? -1 : 1));
+    }
+
+    createHillPoints(width, baseY, amplitude, segments) {
+      const pts = [];
+      for (let i = 0; i <= segments; i++) {
+        const x = (i / segments) * width;
+        const y = baseY + Math.sin(i * 1.35 + Math.random() * 0.9) * amplitude;
+        pts.push({ x, y });
+      }
+      return pts;
+    }
+
+    sampleHillY(points, x) {
+      if (!points.length) return this.height * 0.9;
+      for (let i = 0; i < points.length - 1; i++) {
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        if (x >= p1.x && x <= p2.x) {
+          const t = (x - p1.x) / (p2.x - p1.x || 1);
+          return p1.y + (p2.y - p1.y) * t;
+        }
+      }
+      return points[points.length - 1].y;
     }
 
     buildNetwork() {
@@ -291,6 +421,12 @@
         }
       }
 
+      for (const band of this.mistBands) {
+        band.x += band.speed * dt;
+        if (band.x - band.rx > this.width) band.x = -band.rx;
+        if (band.x + band.rx < 0) band.x = this.width + band.rx;
+      }
+
       for (const spore of this.spores) {
         spore.x += spore.vx * dt;
         spore.y += spore.vy * dt;
@@ -329,20 +465,28 @@
       const ctx = this.ctx;
       ctx.clearRect(0, 0, this.width, this.height);
 
-      // Subtle bioluminescent ambient glow around center
-      const grad = ctx.createRadialGradient(
-        this.width * 0.5,
-        this.height * 0.48,
-        10,
-        this.width * 0.5,
-        this.height * 0.48,
-        Math.max(this.width, this.height) * 0.55
-      );
-      grad.addColorStop(0, "rgba(94, 234, 181, 0.08)");
-      grad.addColorStop(0.55, "rgba(18, 42, 34, 0.04)");
-      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = grad;
+      // Deep subterranean cavern backdrop
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+      bgGrad.addColorStop(0, "#040807");
+      bgGrad.addColorStop(0.42, "#0a1613");
+      bgGrad.addColorStop(0.78, "#0d1f1a");
+      bgGrad.addColorStop(1, "#050b09");
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, this.width, this.height);
+
+      // Soft bioluminescent cavern light shafts
+      this.drawCavernGlow(ctx);
+
+      // Distant hanging roots & cavern stalactites
+      this.drawHangingRoots(ctx);
+      this.drawStalactites(ctx);
+
+      // Midground soil hill and mid-layer glowing mushrooms
+      this.drawHill(ctx, this.midHills, "#091411", "rgba(94, 234, 181, 0.08)");
+      this.drawMushrooms(ctx, "mid");
+
+      // Drifting underground mist
+      this.drawMist(ctx);
 
       // Draw hyphae edges
       ctx.lineCap = "round";
@@ -400,6 +544,10 @@
         ctx.fill();
       }
 
+      // Foreground soil hill & glowing mushrooms
+      this.drawHill(ctx, this.foreHills, "#050c0a", "rgba(94, 234, 181, 0.14)");
+      this.drawMushrooms(ctx, "fore");
+
       // Draw floating ambient spores
       for (const spore of this.spores) {
         const twinkle = 0.6 + 0.4 * Math.sin(this.time * 1.4 + spore.phase);
@@ -425,6 +573,221 @@
         ctx.beginPath();
         ctx.arc(this.pointer.x, this.pointer.y, 90, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Soft dark cavern vignette for depth
+      const vig = ctx.createRadialGradient(
+        this.width * 0.5,
+        this.height * 0.5,
+        Math.min(this.width, this.height) * 0.28,
+        this.width * 0.5,
+        this.height * 0.5,
+        Math.max(this.width, this.height) * 0.72
+      );
+      vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+      vig.addColorStop(1, "rgba(2, 5, 4, 0.62)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, this.width, this.height);
+    }
+
+    drawCavernGlow(ctx) {
+      const grad = ctx.createRadialGradient(
+        this.width * 0.5,
+        this.height * 0.46,
+        12,
+        this.width * 0.5,
+        this.height * 0.46,
+        Math.max(this.width, this.height) * 0.56
+      );
+      grad.addColorStop(0, "rgba(94, 234, 181, 0.11)");
+      grad.addColorStop(0.5, "rgba(20, 56, 46, 0.06)");
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      // Subtle diagonal ambient light shafts from upper crevices
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const startX = this.width * (0.2 + i * 0.3);
+        const beamGrad = ctx.createLinearGradient(startX, 0, startX + 90, this.height * 0.8);
+        beamGrad.addColorStop(0, "rgba(94, 234, 181, 0.045)");
+        beamGrad.addColorStop(1, "rgba(94, 234, 181, 0)");
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(startX - 40, 0);
+        ctx.lineTo(startX + 45, 0);
+        ctx.lineTo(startX + 185, this.height * 0.88);
+        ctx.lineTo(startX - 20, this.height * 0.88);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawStalactites(ctx) {
+      ctx.fillStyle = "#040807";
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(this.width, 0);
+      ctx.lineTo(this.width, 28);
+      for (let i = this.stalactites.length - 1; i >= 0; i--) {
+        const s = this.stalactites[i];
+        ctx.lineTo(s.x + s.baseW * 0.5, 14);
+        ctx.lineTo(s.x, s.drop);
+        ctx.lineTo(s.x - s.baseW * 0.5, 14);
+      }
+      ctx.lineTo(0, 28);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawHangingRoots(ctx) {
+      for (const r of this.roots) {
+        const sway = Math.sin(this.time * 0.65 + r.phase) * 8;
+        const tipX = r.x + r.sway + sway;
+        const tipY = r.len;
+
+        ctx.beginPath();
+        ctx.moveTo(r.x, 0);
+        ctx.quadraticCurveTo(r.x + r.sway * 0.45, r.len * 0.55, tipX, tipY);
+        ctx.strokeStyle = "rgba(42, 74, 62, 0.55)";
+        ctx.lineWidth = r.width;
+        ctx.stroke();
+
+        if (r.hasBulb) {
+          const pulse = 0.7 + 0.3 * Math.sin(this.time * 1.6 + r.phase);
+          const bg = ctx.createRadialGradient(tipX, tipY, 0, tipX, tipY, 16);
+          bg.addColorStop(0, `rgba(${r.hue}, ${0.55 * pulse})`);
+          bg.addColorStop(1, `rgba(${r.hue}, 0)`);
+          ctx.fillStyle = bg;
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, 16, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = `rgba(${r.hue}, 0.9)`;
+          ctx.beginPath();
+          ctx.arc(tipX, tipY, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    drawHill(ctx, points, fillColor, rimColor) {
+      if (points.length < 2) return;
+      ctx.beginPath();
+      ctx.moveTo(0, this.height);
+      ctx.lineTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const mx = (prev.x + curr.x) * 0.5;
+        const my = (prev.y + curr.y) * 0.5;
+        ctx.quadraticCurveTo(prev.x, prev.y, mx, my);
+      }
+      const last = points[points.length - 1];
+      ctx.lineTo(last.x, last.y);
+      ctx.lineTo(this.width, this.height);
+      ctx.closePath();
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+
+      // Subtle bioluminescent moss rim
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const mx = (prev.x + curr.x) * 0.5;
+        const my = (prev.y + curr.y) * 0.5;
+        ctx.quadraticCurveTo(prev.x, prev.y, mx, my);
+      }
+      ctx.lineTo(last.x, last.y);
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    drawMist(ctx) {
+      for (const band of this.mistBands) {
+        const grad = ctx.createRadialGradient(band.x, band.y, 4, band.x, band.y, band.rx);
+        grad.addColorStop(0, `rgba(94, 234, 181, ${band.alpha})`);
+        grad.addColorStop(1, "rgba(94, 234, 181, 0)");
+        ctx.save();
+        ctx.translate(band.x, band.y);
+        ctx.scale(1, band.ry / band.rx);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, band.rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    drawMushrooms(ctx, layer) {
+      for (const m of this.mushrooms) {
+        if (m.layer !== layer) continue;
+
+        const breathe = 0.8 + 0.2 * Math.sin(this.time * 1.4 + m.phase);
+        const capX = m.x + m.lean;
+        const capY = m.y - m.stemH;
+
+        // Soft halo behind the glowing cap
+        const glowRadius = m.capW * 1.9;
+        const halo = ctx.createRadialGradient(capX, capY - m.capH * 0.15, 2, capX, capY, glowRadius);
+        halo.addColorStop(0, `rgba(${m.palette.glow}, ${(layer === "fore" ? 0.26 : 0.16) * breathe})`);
+        halo.addColorStop(1, `rgba(${m.palette.glow}, 0)`);
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(capX, capY, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Stem
+        ctx.beginPath();
+        ctx.moveTo(m.x - m.stemW * 0.65, m.y + 4);
+        ctx.quadraticCurveTo(m.x + m.lean * 0.35 - m.stemW * 0.35, m.y - m.stemH * 0.5, capX - m.stemW * 0.35, capY);
+        ctx.lineTo(capX + m.stemW * 0.35, capY);
+        ctx.quadraticCurveTo(m.x + m.lean * 0.35 + m.stemW * 0.35, m.y - m.stemH * 0.5, m.x + m.stemW * 0.65, m.y + 4);
+        ctx.closePath();
+        ctx.fillStyle = layer === "fore" ? "#1d332d" : "#142621";
+        ctx.fill();
+
+        // Glowing underside gills
+        ctx.beginPath();
+        ctx.ellipse(capX, capY + 1, m.capW * 0.5, m.capH * 0.24, 0, 0, Math.PI * 2);
+        ctx.fillStyle = m.palette.gill;
+        ctx.globalAlpha = 0.55 * breathe;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+
+        // Mushroom cap
+        ctx.beginPath();
+        ctx.moveTo(capX - m.capW * 0.55, capY + 2);
+        ctx.bezierCurveTo(
+          capX - m.capW * 0.45,
+          capY - m.capH * 1.15,
+          capX + m.capW * 0.45,
+          capY - m.capH * 1.15,
+          capX + m.capW * 0.55,
+          capY + 2
+        );
+        ctx.quadraticCurveTo(capX, capY + m.capH * 0.14, capX - m.capW * 0.55, capY + 2);
+        ctx.closePath();
+        ctx.fillStyle = m.palette.cap;
+        ctx.fill();
+
+        // Bioluminescent cap spots
+        ctx.fillStyle = `rgba(235, 255, 248, ${0.55 * breathe})`;
+        for (const s of m.spots) {
+          ctx.beginPath();
+          ctx.arc(
+            capX + s.ox * m.capW * 0.38,
+            capY + s.oy * m.capH,
+            Math.max(1.2, s.r * m.capW * 0.45),
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
       }
     }
   }
