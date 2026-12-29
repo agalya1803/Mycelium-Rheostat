@@ -934,23 +934,27 @@
 
       for (const de of this.deadEnds) {
         de.alertTimer = Math.max(0, (de.alertTimer ?? 0) - dt);
-        if (this.level >= 2 && this.state === GAME_STATE.PLAYING) {
-          const speed = 1.15 + Math.min(0.8, (this.level - 2) * 0.15);
+        if (this.state === GAME_STATE.PLAYING) {
+          const speed =
+            this.level === 1
+              ? 0.8
+              : 1.25 + Math.min(0.8, (this.level - 2) * 0.15);
+          const amp = this.level === 1 ? 0.72 : 1.0;
           const t = this.time * speed + de.phase;
           if (de.pattern === "pendulum") {
-            const dx = Math.sin(t) * 28;
+            const dx = Math.sin(t) * 28 * amp;
             de.startX = de.baseStartX + dx * 0.5;
             de.endX = de.baseEndX + dx;
             de.endY = de.baseEndY;
           } else if (de.pattern === "bob") {
             de.startX = de.baseStartX;
             de.endX = de.baseEndX;
-            de.endY = de.baseEndY + Math.sin(t * 1.3) * 18;
+            de.endY = de.baseEndY + Math.sin(t * 1.3) * 18 * amp;
           } else {
             // orbit
-            de.startX = de.baseStartX + Math.cos(t) * 14;
-            de.endX = de.baseEndX + Math.cos(t) * 20;
-            de.endY = de.baseEndY + Math.sin(t) * 14;
+            de.startX = de.baseStartX + Math.cos(t) * 14 * amp;
+            de.endX = de.baseEndX + Math.cos(t) * 20 * amp;
+            de.endY = de.baseEndY + Math.sin(t) * 14 * amp;
           }
         } else {
           de.startX = de.baseStartX;
