@@ -678,12 +678,12 @@
         }
       }
 
-      // Rhythm phase & beat clock (speeds up gently with level)
+      // Rhythm phase & beat clock (beginner-friendly on Level 1, speeds up with level)
       if (this.state === GAME_STATE.PLAYING) {
         const r = this.rhythm;
         const phase = this.rhythmPhases[r.phaseIndex];
-        r.phaseDuration = Math.max(3.6, 6.0 - (this.level - 1) * 0.25);
-        r.beatInterval = Math.max(0.45, 0.75 - (this.level - 1) * 0.03);
+        r.phaseDuration = this.level === 1 ? 8.0 : Math.max(3.6, 6.0 - (this.level - 2) * 0.25);
+        r.beatInterval = this.level === 1 ? 0.9 : Math.max(0.45, 0.75 - (this.level - 2) * 0.03);
         r.phaseTimer += dt;
         r.beatTimer += dt;
         r.beatPulse = Math.max(0, r.beatPulse - dt * 3.2);
@@ -694,7 +694,8 @@
           r.beatPulse = 1;
         }
 
-        const inPhase = Math.abs(this.resistance - phase.targetOhm) <= 12;
+        const tolerance = this.level === 1 ? 16 : 12;
+        const inPhase = Math.abs(this.resistance - phase.targetOhm) <= tolerance;
         if (inPhase) {
           r.syncTime += dt;
         }
@@ -816,7 +817,7 @@
         barrier.label = `${phase.short} · ${phase.targetOhm} Ω`;
 
         const diff = Math.abs(this.resistance - barrier.targetOhm);
-        barrier.open = diff <= 12;
+        barrier.open = diff <= (this.level === 1 ? 16 : 12);
         const target = barrier.open ? 1 : 0;
         barrier.openAmount += (target - barrier.openAmount) * Math.min(1, dt * 6);
       }
@@ -1225,7 +1226,7 @@
         barrier.label = `${phase.short} · ${phase.targetOhm} Ω`;
 
         const diff = Math.abs(this.resistance - barrier.targetOhm);
-        barrier.open = diff <= 12;
+        barrier.open = diff <= (this.level === 1 ? 16 : 12);
         const target = barrier.open ? 1 : 0;
         barrier.openAmount += (target - barrier.openAmount) * Math.min(1, dt * 6);
       }
@@ -1644,6 +1645,26 @@
         ctx.fillStyle = r.feedbackColor;
         ctx.fillText(r.feedbackText, cx, y - 26 - (1 - r.feedbackAlpha) * 14);
         ctx.globalAlpha = 1;
+      }
+
+      // Beginner-friendly Level 1 tutorial guidance strip
+      if (this.level === 1 && this.state === GAME_STATE.PLAYING) {
+        const tip = inSync
+          ? `GREAT ALIGNMENT! Hold near ${phase.targetOhm} Ω until the phase completes.`
+          : `TUTORIAL · Tune the Rheostat (← / → or drag R-1..R-3) toward ${phase.targetOhm} Ω`;
+        const tipY = this.conveyor.y + this.conveyor.height / 2 + 40;
+        ctx.font = "600 10.5px ui-monospace, Menlo, monospace";
+        const tw = ctx.measureText(tip).width + 20;
+        ctx.fillStyle = "rgba(8, 18, 16, 0.84)";
+        ctx.strokeStyle = inSync ? "rgba(94, 234, 181, 0.5)" : `rgba(${phase.rgb}, 0.5)`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(cx - tw / 2, tipY - 12, tw, 22, 999);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = inSync ? "#5eeab5" : phase.color;
+        ctx.fillText(tip, cx, tipY + 2.5);
       }
       ctx.restore();
     }
