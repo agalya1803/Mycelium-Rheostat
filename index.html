@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mycelium Rheostat</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-container">
+    <canvas id="game-canvas" aria-label="Mycelium Rheostat Game Canvas"></canvas>
+
+    <!-- In-game HUD (shown during play) -->
+    <header id="hud" class="hud hidden" aria-live="polite">
+      <div class="hud-group">
+        <div class="hud-stat">
+          <span class="hud-label">Current</span>
+          <span id="hud-current" class="hud-value">0.0 mA</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">Resistance</span>
+          <span id="hud-resistance" class="hud-value">50 &Omega;</span>
+        </div>
+        <div class="hud-stat">
+          <span class="hud-label">Stability</span>
+          <span id="hud-stability" class="hud-value">100%</span>
+        </div>
+      </div>
+      <div class="hud-group">
+        <button id="btn-pause" class="btn-icon" type="button" title="Pause / Resume (P)">
+          Pause
+        </button>
+        <button id="btn-menu" class="btn-icon" type="button" title="Return to Main Screen">
+          Menu
+        </button>
+      </div>
+    </header>
+
+    <!-- Bottom Rheostat Control Bar (shown during play) -->
+    <div id="rheostat-bar" class="rheostat-bar hidden">
+      <label for="rheostat-slider" class="rheostat-label">Rheostat Dial</label>
+      <input
+        id="rheostat-slider"
+        type="range"
+        min="10"
+        max="100"
+        value="50"
+        step="1"
+      />
+      <span id="rheostat-readout" class="rheostat-readout">50 &Omega;</span>
+    </div>
+
+    <!-- Main Game Screen / Title Overlay -->
+    <main id="main-menu" class="overlay">
+      <div class="menu-card">
+        <div class="badge">Bioluminescent Network Sim</div>
+        <h1 class="title">Mycelium <span>Rheostat</span></h1>
+        <p class="subtitle">
+          Balance living fungal resistance to route bio-current across the subterranean network without overloading its delicate nodes.
+        </p>
+
+        <div class="menu-actions">
+          <button id="btn-start" class="btn-primary" type="button">
+            Start Game
+          </button>
+          <button id="btn-how" class="btn-secondary" type="button">
+            How to Play
+          </button>
+        </div>
+
+        <div id="how-panel" class="how-panel hidden">
+          <ul>
+            <li><strong>Adjust the Rheostat:</strong> Drag the slider or use <code>&larr;</code> / <code>&rarr;</code> keys to tune network resistance.</li>
+            <li><strong>Guide Bio-Current:</strong> Move your cursor over glowing nodes to inspect their pulse and keep current flowing steadily.</li>
+            <li><strong>Maintain Stability:</strong> Too much current overheats the hyphae; too little starves the colony.</li>
+          </ul>
+        </div>
+      </div>
+    </main>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="menu-card compact">
+        <h2 class="pause-title">Paused</h2>
+        <div class="menu-actions">
+          <button id="btn-resume" class="btn-primary" type="button">Resume</button>
+          <button id="btn-quit" class="btn-secondary" type="button">Main Menu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
