@@ -1191,6 +1191,9 @@
       // Draw collision sparks & feedback pop-ups
       this.drawCollisionEffects(ctx);
 
+      // Draw visible main character (bioluminescent Mycelium Sprite)
+      this.drawPlayerCharacter(ctx);
+
       // Foreground soil hill & glowing mushrooms
       this.drawHill(ctx, this.foreHills, "#050c0a", "rgba(94, 234, 181, 0.14)");
       this.drawMushrooms(ctx, "fore");
@@ -1878,6 +1881,74 @@
 
     spawnCollisionText(text, color, x, y) {
       this.collisionTexts.push({ text, color, x, y, life: 0.9, maxLife: 0.9 });
+    }
+
+    drawPlayerCharacter(ctx) {
+      const c = this.conveyor;
+      if (!c || c.right <= c.left) return;
+
+      const ratio = Math.max(0, Math.min(1, (this.resistance - 10) / 90));
+      const targetX = c.left + 32 + ratio * Math.max(1, c.right - c.left - 64);
+      if (this.playerX == null) this.playerX = targetX;
+      this.playerX += (targetX - this.playerX) * 0.14;
+
+      const x = this.playerX;
+      const bob = Math.sin(this.time * 4.2) * 3.5;
+      const y = c.y - c.height / 2 - 20 + bob;
+      const isOverload = this.state === GAME_STATE.PLAYING && this.current > 36;
+      const glowRgb = isOverload ? "240, 110, 110" : "94, 234, 181";
+
+      ctx.save();
+      // Grounding aura directly under the character
+      const aura = ctx.createRadialGradient(x, y + 4, 2, x, y + 4, 34);
+      aura.addColorStop(0, `rgba(${glowRgb}, 0.42)`);
+      aura.addColorStop(1, `rgba(${glowRgb}, 0)`);
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(x, y + 4, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Little glowing feet/stem body
+      ctx.fillStyle = "#e8f8f2";
+      ctx.beginPath();
+      ctx.roundRect(x - 7, y + 2, 14, 16, 6);
+      ctx.fill();
+
+      // Bioluminescent mushroom cap head
+      ctx.fillStyle = isOverload ? "#f06e6e" : "#4ee8b0";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x - 16, y + 4);
+      ctx.bezierCurveTo(x - 15, y - 16, x + 15, y - 16, x + 16, y + 4);
+      ctx.quadraticCurveTo(x, y + 7, x - 16, y + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing cap spots
+      ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+      ctx.beginPath();
+      ctx.arc(x - 6, y - 4, 2.3, 0, Math.PI * 2);
+      ctx.arc(x + 6, y - 3, 2, 0, Math.PI * 2);
+      ctx.arc(x, y - 8, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Expressive eyes on stem
+      ctx.fillStyle = "#081410";
+      ctx.beginPath();
+      ctx.arc(x - 3, y + 8, 1.8, 0, Math.PI * 2);
+      ctx.arc(x + 3, y + 8, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Clear label above character during play
+      if (this.state === GAME_STATE.PLAYING) {
+        ctx.font = "700 8px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.fillStyle = isOverload ? "#ffb8b8" : "#b8ffe4";
+        ctx.fillText("YOU", x, y - 17);
+      }
+      ctx.restore();
     }
 
     drawCollisionEffects(ctx) {
