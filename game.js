@@ -42,6 +42,8 @@
         hudCurrent: document.getElementById("hud-current"),
         hudResistance: document.getElementById("hud-resistance"),
         hudStability: document.getElementById("hud-stability"),
+        hudRhythm: document.getElementById("hud-rhythm"),
+        hudWarning: document.getElementById("hud-warning"),
         statusPill: document.getElementById("rheostat-status"),
         statusText: document.getElementById("rheostat-status-text"),
         barrierChips: [
@@ -981,6 +983,38 @@
       this.ui.hudCurrent.textContent = `${this.current.toFixed(1)} mA`;
       this.ui.hudResistance.innerHTML = `${Math.round(this.resistance)} &Omega;`;
       this.ui.hudStability.textContent = `${Math.round(this.stability)}%`;
+
+      // Continuous rhythm timing readout
+      if (this.ui.hudRhythm) {
+        const phase = this.rhythmPhases[this.rhythm.phaseIndex];
+        const tol = this.level === 1 ? 16 : 12;
+        const inSync = Math.abs(this.resistance - phase.targetOhm) <= tol;
+        const mult = Math.min(4, 1 + Math.floor(this.rhythm.streak / 2));
+        this.ui.hudRhythm.textContent = inSync ? `SYNC ${mult}x` : `AIM ${phase.targetOhm} Ω`;
+        this.ui.hudRhythm.style.color = inSync ? "#5eeab5" : phase.color;
+      }
+
+      // Continuous collision & obstacle warning readout
+      if (this.ui.hudWarning) {
+        const sporeAlert = this.deadEnds.some((d) => (d.alertTimer ?? 0) > 0);
+        const recentCollision = this.collisionTexts.some((t) => t.color === "#f06e6e");
+        if (sporeAlert) {
+          this.ui.hudWarning.textContent = "SPORE!";
+          this.ui.hudWarning.style.color = "#c89eff";
+        } else if (recentCollision) {
+          this.ui.hudWarning.textContent = "HIT!";
+          this.ui.hudWarning.style.color = "#f06e6e";
+        } else if (this.current > 36) {
+          this.ui.hudWarning.textContent = "OVERLOAD";
+          this.ui.hudWarning.style.color = "#f06e6e";
+        } else if (this.current < 16) {
+          this.ui.hudWarning.textContent = "LOW FLOW";
+          this.ui.hudWarning.style.color = "#f5b961";
+        } else {
+          this.ui.hudWarning.textContent = "CLEAR";
+          this.ui.hudWarning.style.color = "#5eeab5";
+        }
+      }
 
       if (this.current > 36) {
         this.ui.hudCurrent.style.color = "#f06e6e";
